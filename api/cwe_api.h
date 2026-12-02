@@ -1,15 +1,15 @@
 #pragma once
 
+#if defined(SA2MODLOADER_H) && !defined(CWEV9)
+typedef NJS_OBJECT NJS_CNK_OBJECT;
+#endif
+
 #include "cwe_api_common.h"
 #include "cwe_api_accessory.h"
 #include "cwe_api_chao.h"
 #include "cwe_api_odekake.h"
 
 #include <string>
-
-#if defined(SA2MODLOADER_H) && !defined(CWEV9)
-typedef NJS_OBJECT NJS_CNK_OBJECT;
-#endif
 
 #define CWE_API_VER 2
 #define CWE_API_REGISTER_VER 1
