@@ -254,7 +254,12 @@ size_t AddChaoAccessory(const CWE_API_ACCESSORY_DATA* pAccessoryData) {
 		const auto index = ItemMetadata::Get()->GetIndex(ALW_CATEGORY_ACCESSORY, pAccessoryData->ID);
 		const auto nameIndex = BlackMarketAttributes::Get()->Attrib(ALW_CATEGORY_ACCESSORY, index)->Name;
 
-		error.print("ID is already taken (by item with name %s)!", MsgAlItem[nameIndex]);
+		error.print(
+			"ID of item with name \"%s\" is already taken (by item with name %s)!",
+			!pAccessoryData->pName ? "" : pAccessoryData->pName,
+			MsgAlItem[nameIndex]
+		);
+
 		return -1;
 	}
 
