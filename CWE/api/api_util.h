@@ -14,7 +14,7 @@ struct APIErrorUtil {
 	}
 
 	void print(const char* format, ...) const {
-		char formatBuff[255], buff[255];
+		char formatBuff[1024], buff[1024];
 
 		va_list argptr;
 		va_start(argptr, format);
