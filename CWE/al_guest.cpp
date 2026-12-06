@@ -234,7 +234,7 @@ static void SaveGuestChao(size_t infoIndex) {
     const auto path = GuestChaoFilePaths[info.m_pathIndex].c_str();
 
     int result;
-    if ((result = SaveChaoFile(path, &info.m_saveInfo))) {
+    if ((result = SaveChaoFile(path, &copyOfInfo))) {
         wchar_t* pMsgBuf = new wchar_t[wcslen(path) + 35 + 1];
         wsprintfW(pMsgBuf, L"\"%s\" failed to save! (code:%d)", path, result);
 
@@ -309,7 +309,7 @@ static void LoadGuestChao(size_t infoIndex, size_t pathIndex) {
         info.m_backup.Negative = pCweParam->Negative;
     }
 
-    GET_CWEPARAM(&info.m_saveInfo)->IsGuest = TRUE;
+    pCweParam->IsGuest = TRUE;
 
     info.m_hasSpawnedEverYet = false;
 }
