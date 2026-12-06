@@ -46,14 +46,14 @@ static NJS_CNK_OBJECT* GenericParseChunkObj(const rapidjson::Document& document,
 		error.print("sa2mdl file not found!");
 		return NULL;
 	}
-
+	
 	const auto modelPath = jsonPath.parent_path() / document["model"].GetString();
 	ModelInfo* pModel = new ModelInfo(modelPath.c_str());
 	auto pObj = pModel->getmodel();
 
 	if (pModel->getformat() != ModelFormat_Chunk) {
 		delete pModel;
-		error.print(MEMBER(model) "is not a chunk model!");
+		error.print(MEMBER(model) "is not a chunk model! (%ls, %d)", modelPath.c_str(), int(pModel->getformat()));
 		return NULL;
 	}
 
