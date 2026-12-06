@@ -478,6 +478,7 @@ extern "C"
 		gConfigVal.NewbornVaryingShades = config->getBool("Advanced", "AdvancedNewbornChaoHaveVaryingShadesofColor", false);
 		gConfigVal.NormalChaoMakeColorChao = config->getBool("Advanced", "AdvancedNormalChaocanmakeColorChao", false);
 		gConfigVal.EyeColorsForNewbornChao = config->getBool("Advanced", "AdvancedEyeColorsforNewbornChao", false);
+		gConfigVal.AccessoryIDCheckErrorMessage = config->getBool("Advanced", "AccessoryIDCheck", true);
 
 		// Behaviors
 		gConfigVal.BhvSandCastle = config->getBool("Behavior", "SandCastle", true);

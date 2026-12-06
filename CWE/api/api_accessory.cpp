@@ -251,14 +251,16 @@ size_t AddChaoAccessory(const CWE_API_ACCESSORY_DATA* pAccessoryData) {
 
 	extern NJS_CNK_OBJECT object_alo_missing;
 	if (pAccessoryData->pObject != &object_alo_missing && !AccessoryCheckID(pAccessoryData->ID)) {
-		const auto index = ItemMetadata::Get()->GetIndex(ALW_CATEGORY_ACCESSORY, pAccessoryData->ID);
-		const auto nameIndex = BlackMarketAttributes::Get()->Attrib(ALW_CATEGORY_ACCESSORY, index)->Name;
+		if (gConfigVal.AccessoryIDCheckErrorMessage) {
+			const auto index = ItemMetadata::Get()->GetIndex(ALW_CATEGORY_ACCESSORY, pAccessoryData->ID);
+			const auto nameIndex = BlackMarketAttributes::Get()->Attrib(ALW_CATEGORY_ACCESSORY, index)->Name;
 
-		error.print(
-			"ID of item with name \"%s\" is already taken (by item with name %s)!",
-			!pAccessoryData->pName ? "" : pAccessoryData->pName,
-			MsgAlItem[nameIndex]
-		);
+			error.print(
+				"ID of item with name \"%s\" is already taken (by item with name %s)!",
+				!pAccessoryData->pName ? "" : pAccessoryData->pName,
+				MsgAlItem[nameIndex]
+			);
+		}
 
 		return -1;
 	}

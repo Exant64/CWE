@@ -181,6 +181,10 @@
       <Property name="AdvancedTransformPCShinyJewelsintoGCShinyJewels" type="bool" defaultvalue="False" display="Transform PC Shiny Jewels into GC Shiny Jewels">
         <HelpText>"Restores" the way Shiny Jewel Chao look to the GameCube Shiny Jewels. (/!\ Require Chao Backup, this cannot be undo after save /!\)</HelpText>
       </Property>
+      <Property name="AccessoryIDCheck" type="bool" defaultvalue="True" display="Accessory ID Conflict Error">
+        <HelpText>Shows an error message for accessories that are skipped due to conflicting IDs. Not recommended to be disabled.
+        </HelpText>
+      </Property>
     </Group>
     <Group name="Hard" display="05 - Hard Mode">
       <Property name="HardBullyChaoRequiresMoreChaoAnimations" type="bool" defaultvalue="False" display="Bully Chao">

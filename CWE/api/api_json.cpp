@@ -165,7 +165,10 @@ static bool AccessoryParse(const char* path, const rapidjson::Document& document
 	if (!GenericParseID(document, error, accessoryData.ID)) return false;
 
 	if (!AccessoryCheckID(accessoryData.ID)) {
-		error.print("ID is already used by another accessory!");
+		if(gConfigVal.AccessoryIDCheckErrorMessage) {
+			error.print("ID is already used by another accessory!");
+		}
+		
 		return false;
 	}
 

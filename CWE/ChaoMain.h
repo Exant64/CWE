@@ -49,6 +49,8 @@ struct ConfigValues {
 	bool OldName;
 	bool Birthday;
 
+	bool AccessoryIDCheckErrorMessage;
+
 	bool AutoGenerateStats;
 	bool LuckyChao;
 
