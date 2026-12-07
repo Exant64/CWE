@@ -569,10 +569,12 @@ static void ParseJSONEntry(const JSONItemEntry& entry, const JSONItemCollection&
 					GetParseError_En(d.GetParseError())
 				);
 
+				fclose(fp);
 				continue;
 			}
 
 			entry.Parse(pathString.c_str(), d);
+			fclose(fp);
 		}
 	}
 }
