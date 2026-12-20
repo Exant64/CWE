@@ -6,7 +6,7 @@
 #include "../al_social.h"
 #include "../al_world.h"
 #include "../ninja_functions.h"
-#include "alsbhv.h"
+#include "alsbhv_common.h"
 #include "albhv.h"
 #include "al_knowledge.h"
 #include <random>
@@ -46,105 +46,6 @@ float AL_CalcMoodScoreTypeA(int value, int trigger) {
     }
 
     return 0;
-}
-
-extern int ALBHV_HoldHands_Left(task* a1);
-extern int ALBHV_HoldHands_Right(task* a1);
-extern void ALBHV_Gossip(task* a1, task* a2);
-
-const BHV_FUNC ALBHV_TalkAllowed[] = {
-	(BHV_FUNC)0x5A3580, (BHV_FUNC)0x5A3460, (BHV_FUNC)0x5A3380, (BHV_FUNC)0x5A3280, //walking bhavs
-	(BHV_FUNC)0x05A1BA0 //resting
-};
-
-const int IntentionChatTrigger = 8500;
-const float IntentionChatMaxScore = 0.99f;
-
-void __cdecl AL_CalcIntentionScore_Chat(task* a1, float* a2)
-{
-	float score;
-	task* pSelectedChao;
-	chaowk* wk = GET_CHAOWK(a1);
-
-	//ALBHV_Gossip(a1, GetChaoObject(0, 1));
-	//* a2 = 1.0f;
-	//return;
-
-	pSelectedChao = nullptr;
-	
-	score = 0.0;
-	for (int i = 0; i < ALW_CountEntry(0); i++)
-	{
-		task* pChao = ALW_GetTaskCount(0, i);
-		if (!pChao || pChao == a1) continue;
-		
-		BHV_FUNC func = AL_GetBehavior(pChao);
-
-		//not in water 
-		if (pChao->twp->pos.y + 2.0 < ((MOVE_WORK*)pChao->mwp)->WaterY) continue;
-
-		//go through allowed behaviors
-		for (size_t j = 0; j < LengthOfArray(ALBHV_TalkAllowed); j++)
-		{
-			if (func == ALBHV_TalkAllowed[j])
-			{
-				float dist = njDistanceP2P(&wk->pos, &pChao->twp->pos);
-				if (dist < 50.0f && njRandom() < 0.5f)
-					pSelectedChao = pChao;
-				break;
-			}
-		}
-		
-		//found one, exit
-		if (pSelectedChao)
-			break;
-	}
-
-	if (!pSelectedChao) return;
-	
-	int chattyVal = AL_EmotionGetValue(a1, EM_PER_CHATTY);
-	if (chattyVal < 0) chattyVal = 0;
-
-	//chatValue formula = loneliness + (chatty clamped at 0) * 10;
-	//max chatty (100) would result in 1000 being added to it for example
-	int chatValue = AL_EmotionGetValue(a1, EM_ST_LONELY) + chattyVal * 10;
-	if (chatValue > 10000) chatValue = 10000;
-
-	if (chatValue > IntentionChatTrigger)
-	{
-		score = IntentionChatMaxScore
-			* AL_CalcScoreTypeA(chatValue, IntentionChatTrigger);
-		AL_ScoreRandomize(&score);
-		if (score > *a2)
-		{
-			AL_KW_MeetEachother(a1, pSelectedChao, KW_MEET_CHAT);
-
-			AL_EmotionAdd(a1, EM_ST_LONELY, -6000);
-			AL_EmotionAdd(pSelectedChao, EM_ST_LONELY, -6000);
-
-			ALW_LockOn(a1, pSelectedChao);
-
-			*a2 = score;
-			
-			int nbTimesTheyMet = AL_KW_GetMeetChao(a1, pSelectedChao);
-			if (njRandom() > 0.75f && nbTimesTheyMet >= 10) {
-				//easter egg, unlock pearl medal if other chao is pearl, found by chao professor
-				if (GET_CHAOPARAM(pSelectedChao)->body.JewelNum == 12)
-					GET_CHAOPARAM(a1)->race.MedalFlag |= (1 << 10);
-
-				if(njRandom() > 0.5f)
-					AL_SetBehavior(a1, ALBHV_InitHug);
-				else 
-					AL_SetBehavior(a1, ALBHV_InitHoldHands);
-			}
-			else if (njRandom() > 0.75f && nbTimesTheyMet >= 5) {
-				ALBHV_Gossip(a1, pSelectedChao);
-			}
-			else {
-				AL_SetBehavior(a1, ALBHV_Talk);
-			}
-		}
-	}
 }
 
 signed int __cdecl ALBHV_FartReaction(task* a1)
@@ -223,7 +124,7 @@ void __cdecl AL_CalcIntentionScore_All(task* a1, float* a2)
 	}
 
 	if (gConfigVal.BhvSocial) {
-		AL_CalcIntentionScore_Chat(a1, a2);
+		// AL_CalcIntentionScore_Chat(a1, a2);
 	}
 
 	if (gConfigVal.BhvTreeShake) {

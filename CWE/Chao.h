@@ -37,6 +37,8 @@ struct chaowk_cwe {
 	uint32_t NaviCurrQueryIndex;
 	NJS_POINT3* pNaviPoints;
 	size_t NaviPointCount;
+
+	task* pSocialTask;
 };
 
 #define GET_CHAOWK_CWE(tp) ((chaowk_cwe*)(GET_CHAOWK(tp) + 1))

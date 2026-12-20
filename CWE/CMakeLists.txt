@@ -1,4 +1,7 @@
 add_library(CWE SHARED
+    al_behavior/al_social_intention.cpp
+    al_speechbubble.cpp
+    rendertarget.cpp
     ef_kiran.cpp
     ParticleCore.cpp
     BrightFix/BrightFix.cpp
@@ -40,7 +43,7 @@ add_library(CWE SHARED
     al_behavior/alsbhv_common.cpp
     al_behavior/alsbhv_gossip.cpp
     al_behavior/alsbhv_holdhand.cpp
-    al_behavior/alsbhv_hug.cpp
+    al_behavior/alsbhv_greet.cpp
     al_behavior/alsbhv_mayu.cpp
     al_behavior/al_behavior.cpp
     al_garden_info.cpp

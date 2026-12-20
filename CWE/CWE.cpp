@@ -15,7 +15,6 @@
 #include "alo_obakehead.h"
 #include "alo_fruit.h"
 
-#include "al_behavior/alsbhv.h"
 #include "alo_boat.h"
 
 #include "al_behavior/albhv.h"
@@ -113,11 +112,10 @@
 #include "api/api_main.h"
 #include "cwe_c_colli.h"
 #include "alo_coffin.h"
+#include "rendertarget.h"
 
-#ifdef PATHFINDING
 #include "navigation/navsys.h"
 #include "navigation/navsys_log.h"
-#endif
 
 const char* PathToModFolder = "";
 
@@ -209,9 +207,7 @@ extern "C"
 				GrayscalifyCurrentLandtable();
 			}
 
-#ifdef PATHFINDING
 			NavSysCreate();
-#endif
 
 			AL_CreateDayNightCycle();
 		}
@@ -349,9 +345,7 @@ extern "C"
 	}
 	
 	__declspec(dllexport) void OnExit() {
-#ifdef PATHFINDING
 		NavSysLogExit();
-#endif
 	}
 
 	__declspec(dllexport) void Init(const char* path, const HelperFunctions& helperFunctions, uint32_t modIndex) {
@@ -390,13 +384,8 @@ extern "C"
 		ImGui_Init();
 #endif
 
-#ifdef RENDERTARGET
-		device->CreateRenderTarget(HorizontalResolution, VerticalResolution, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_TYPE::D3DMULTISAMPLE_NONE, 0, false, &RenderTarget, 0);
-		device->CreateDepthStencilSurface(HorizontalResolution, VerticalResolution, D3DFMT_D16,
-			D3DMULTISAMPLE_TYPE::D3DMULTISAMPLE_NONE, 0, false, &FStaticStencil, nullptr);
-		device->CreateTexture(HorizontalResolution, VerticalResolution, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &OutTexture, 0);
-		OutTexture->GetSurfaceLevel(0, &OutSurface);
-#endif
+		InitRenderTarget();
+
 		const std::string iniPath = std::string(path) + "\\config.ini";
 		IniFile* config = new IniFile(iniPath);
 
@@ -449,15 +438,9 @@ extern "C"
 
 		gConfigVal.Birthday = config->getBool("Chao World Extended", "BirthdayEvent", true);
 
-#ifdef PATHFINDING
-		gConfigVal.PathfindingEnabled = config->getBool("Pathfinding", "Pathfinding", false);
-		gConfigVal.PathfindingVanilla = config->getBool("Pathfinding", "Vanilla", false);
+		gConfigVal.PathfindingEnabled = config->getBool("Pathfinding", "Pathfinding", true);
+		gConfigVal.PathfindingVanilla = config->getBool("Pathfinding", "Vanilla", true);
 		gConfigVal.PathfindingLog = config->getBool("Pathfinding", "Log", false);
-#else
-		gConfigVal.PathfindingEnabled = false;
-		gConfigVal.PathfindingVanilla = true;
-		gConfigVal.PathfindingLog = false;
-#endif
 
 		// Hard
 		gConfigVal.ChaoAttention = config->getBool("Hard", "HardChaoAttention", false);
@@ -618,9 +601,7 @@ extern "C"
 			CWE_GuestInit();
 		}
 
-#ifdef PATHFINDING
 		NavSysInit(path);
-#endif
 
 		HDTexture_Init(path, config);
 

@@ -9,7 +9,7 @@
 #include "chaofile.h"
 #include "al_emotion.h"
 #include <al_behavior/albhv.h>
-#include <al_behavior/alsbhv.h>
+#include <al_behavior/alsbhv_common.h>
 #include <al_daynight.h>
 #include <ChaoMain.h>
 #include <al_draw.h>
@@ -19,7 +19,10 @@
 #include <al_behavior/al_behavior.h>
 #include <al_behavior/albhv_bully.h>
 #include <al_daynight_rain.h>
+#include <al_speechbubble.h>
 #include "al_chao_info.h"
+#include "al_behavior/al_social_intention.h"
+#include <al_guest.h>
 
 #include <data/more_faces.h>
 #include <libloaderapi.h>
@@ -28,12 +31,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#ifdef PATHFINDING
 #include "navigation/navsys.h"
 #include "navigation/navsys_generator.h"
 #include "navigation/navsys_internal.h"
-#endif
-#include <al_guest.h>
 
 static bool ShowParamMenu = false;
 static int ParamIndex = 0;
@@ -507,17 +507,12 @@ static void ChaoInfoMenu() {
                     if (pOtherChao) {
                         ALW_LockOn(pChao, pOtherChao);
 
+                        if (ImGui::Button("NSocial")) {
+                            SocialTest(pChao, pOtherChao);
+                        }
+
                         if (ImGui::Button("Talk")) {
                             AL_SetBehavior(pChao, ALBHV_Talk);
-                        }
-                        if (ImGui::Button("Gossip")) {
-                            ALBHV_Gossip(pChao, pOtherChao);
-                        }
-                        if (ImGui::Button("Hold Hands")) {
-                            AL_SetBehavior(pChao, ALBHV_InitHoldHands);
-                        }
-                        if (ImGui::Button("Hug")) {
-                            AL_SetBehavior(pChao, ALBHV_InitHug);
                         }
                     }
                     ImGui::TreePop();
@@ -675,6 +670,7 @@ static void ChaoInfoMenu() {
                 static int animID = 0;
                 int currentAnimID = work->MotionCtrl.curr_num;
                 ImGui::Text("Current Animation: %s (%d)", MotionNames[currentAnimID], currentAnimID);
+                ImGui::Text("Speed: %f %f", work->MotionCtrl.minfo[0].spd, work->MotionCtrl.minfo[1].spd);
 
                 ImGui::Combo("Filter for pose: %s (%d)", &poseFilter, poseNames, IM_ARRAYSIZE(poseNames));
                 if (poseFilter > 0) {
@@ -1240,7 +1236,6 @@ static void SoundsMenu() {
     }
 }
 
-#ifdef PATHFINDING
 static void NavSysMenu() {
     if(ShowNavSysMenu && ImGui::Begin("NavSys", &ShowNavSysMenu)) {
         if(ImGui::BeginTabBar("NavSysTabs")) {
@@ -1261,7 +1256,6 @@ static void NavSysMenu() {
         ImGui::End();
     }
 }
-#endif
 
 static void GardenInfoMenu() {
     if(ShowGardenInfo && ImGui::Begin("Garden Info", &ShowGardenInfo)) {
@@ -1325,12 +1319,34 @@ static void ImGuiMenu() {
         MarketMenu();
         SoundsMenu();
         MoreFacesMenu();
-#ifdef PATHFINDING
         NavSysMenu();
-#endif
+        
         Guest_Debug(ShowGuestMenu);
 
         ImGui::EndMainMenuBar();
+    }
+
+    if (ImGui::Begin("speech test")) {
+        static int speechID = 0;
+        static int speechSubID;
+        static int chaoID = 0;
+
+        ImGui::SliderInt("Type", &speechID, 0, NB_SPEECH_ENTRY - 1);
+        ImGui::SliderInt("SubType", &speechSubID, 0, 24);
+        ImGui::SliderInt("chao id", &chaoID, 0, 24);
+
+        if (ImGui::Button("create bubble")) {
+            task* pChao = ALW_GetTaskCount(0, 0);
+            if (pChao) {
+                task* renderedChao = ALW_GetTaskCount(0, chaoID);
+                CHAO_SAVE_INFO* renderedData = NULL;
+                if (renderedChao) {
+                    renderedData = (CHAO_SAVE_INFO*)GET_CHAOWK(renderedChao)->pParamGC;
+                }
+                // AL_SpeechBubbleCreate(pChao, renderedData, speechID, speechSubID, SPEECH_POS_TOP, 35, 120);
+            }
+        }
+        ImGui::End();
     }
 
     if (false && ImGui::Begin("rain test")) {

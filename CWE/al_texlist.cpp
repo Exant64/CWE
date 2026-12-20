@@ -31,6 +31,7 @@ NJS_TEXLIST* texlist_guest_indicator;
 NJS_TEXLIST* texlist_birthday_hat;
 NJS_TEXLIST* texlist_birthday_cake;
 
+NJS_TEXLIST* texlist_cwe_social;
 NJS_TEXLIST* texlist_cwe_name;
 NJS_TEXLIST* texlist_cwe_sandcastle;
 NJS_TEXLIST* texlist_cwe_ui_common;
@@ -67,6 +68,8 @@ void CWE_RegisterTexlists(const CWE_REGAPI* cwe_api) {
 
 	texlist_cwe_object = pApiTexture->AddAutoTextureLoad("CWE_OBJECT");
 	texlist_cwe_ui_common = pApiTexture->AddAutoTextureLoad("CWE_UI_COMMON");
+
+	texlist_cwe_social = pApiTexture->AddAutoTextureLoad("CWE_SOCIAL");
 
 	if (gConfigVal.StageAnimals) {
 		pApiTexture->AddChaoTexlistLoad("CWE_ANIMAL_INV", &texlist_animal_inv);

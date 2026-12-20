@@ -37,6 +37,7 @@ extern NJS_TEXLIST texlist_animal_inv;
 extern NJS_TEXLIST* texlist_cwe_name;
 extern NJS_TEXLIST* texlist_cwe_sandcastle;
 extern NJS_TEXLIST* texlist_cwe_ui_common;
+extern NJS_TEXLIST* texlist_cwe_social;
 
 extern NJS_TEXLIST* texlist_cwe_object;
 extern NJS_TEXLIST XL_BODY_TEXLIST;

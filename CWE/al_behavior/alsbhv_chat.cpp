@@ -5,13 +5,11 @@
 #include "../al_social.h"
 #include "../al_world.h"
 #include "albhv.h"
-#include "alsbhv.h"
+#include "alsbhv_common.h"
 #include "playsound.h"
 #include <random>
 
-#ifdef PATHFINDING
 #include "al_behavior/albhv_navigation.h"
-#endif
 
 #define OTHERCHAO social, !flipped ? SOCIAL_CHAO2 : SOCIAL_CHAO1
 #define MAINCHAO  social, !flipped ? SOCIAL_CHAO1 : SOCIAL_CHAO2
@@ -139,7 +137,7 @@ FACE_ANIM faces[] = {
 	{15,2,0},
 };
 
-int ALS_Laugh(SOCIALDATA* data)
+int ALS_Laugh(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -167,7 +165,7 @@ int ALS_Laugh(SOCIALDATA* data)
 	}
 	return 0;
 }
-int ALS_DoYouAgree(SOCIALDATA* data)
+int ALS_DoYouAgree(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -192,7 +190,7 @@ int ALS_DoYouAgree(SOCIALDATA* data)
 	}
 	return 0;
 }
-int ALS_DoNotAgree(SOCIALDATA* data)
+int ALS_DoNotAgree(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -217,7 +215,7 @@ int ALS_DoNotAgree(SOCIALDATA* data)
 	}
 	return 0;
 }
-int ALS_Agree(SOCIALDATA* data)
+int ALS_Agree(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -243,7 +241,7 @@ int ALS_Agree(SOCIALDATA* data)
 	return 0;
 }
 
-void __cdecl ALS_NegativeTalkFace(SOCIALDATA* data)
+void __cdecl ALS_NegativeTalkFace(SOCIAL_ACTOR* data)
 {
 	data->bhvStatus.SubTimer--;
 	int multiplier = 1;
@@ -257,7 +255,7 @@ void __cdecl ALS_NegativeTalkFace(SOCIALDATA* data)
 	if (data->bhvStatus.SubTimer % (30 * multiplier) == 0)
 		AL_FaceSetMouth(data->chaoPointer, ChaoMouth_Open, 15 * multiplier);
 }
-void __cdecl ALS_TalkFace(SOCIALDATA* data)
+void __cdecl ALS_TalkFace(SOCIAL_ACTOR* data)
 {
 	FACE_ANIM* anim = &faces[data->parameter2];
 
@@ -294,35 +292,41 @@ void __cdecl ALS_TalkFace(SOCIALDATA* data)
 	//	AL_FaceSetMouth(data->chaoPointer, ChaoMouth_Open, 15 * multiplier);
 }
 
-int ALS_Talk(SOCIALDATA* data)
-{
-	if (data->bhvStatus.Mode == 0)
-	{
-		data->bhvStatus.Mode++;
-		AL_SetMotionLink(data->chaoPointer, data->parameter1 + 0);
-		data->bhvStatus.Timer = 5 * 60;
-		data->bhvStatus.SubTimer = 0;
+static int ALS_Talk(SOCIAL_ACTOR* data) {
+	auto& bhv = data->bhvStatus;
+	task* pChao = data->chaoPointer;
+
+	switch (bhv.Mode) {
+	case 0:
+		AL_SetMotionLink(pChao, data->parameter1 + 0);
+		bhv.Mode++;
+		bhv.Timer = 5 * 60;
+		bhv.SubTimer = 0;
 		data->parameter2 = (int)(njRandom() * 10.0f);
-	}
-	else
-	{
-		GET_CHAOWK(data->chaoPointer)->MotionCtrl.multi_spd = 0.75f + (((AL_EmotionGetValue(data->chaoPointer, EM_PER_AGRESSIVE) + 100) / 200.0f) * 0.45f);
-		if (njRandom() < 0.005f)
-			AL_SetMotionLink(data->chaoPointer, data->parameter1 + 2);
-		data->bhvStatus.Timer--;
-		if (!data->bhvStatus.Timer)
-		{
-			AL_FaceChangeEye(data->chaoPointer, ChaoEyes_Normal);
-			AL_FaceChangeMouth(data->chaoPointer, GET_CHAOWK(data->chaoPointer)->Face.MouthDefaultNum);
+		break;
+
+	case 1:
+		AL_SetMotionSpd(pChao, 0.75f + ((AL_EmotionGetValue(pChao, EM_PER_AGRESSIVE) + 100) / 200.0f) * 0.45f);
+
+		if (njRandom() < 0.005f) {
+			AL_SetMotionLink(pChao, data->parameter1 + 2);
+		}
+
+		if (!--data->bhvStatus.Timer) {
+			AL_FaceChangeEye(pChao, ChaoEyes_Normal);
+			AL_FaceChangeMouth(pChao, GET_CHAOWK(pChao)->Face.MouthDefaultNum);
+
 			return 1;
 		}
+
 		ALS_TalkFace(data);
+		break;
 	}
 
 	return 0;
 }
 
-int ALS_NegativeTalk(SOCIALDATA* data)
+int ALS_NegativeTalk(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -371,7 +375,7 @@ int ALS_NegativeTalk(SOCIALDATA* data)
 	return 0;
 }
 
-int ALS_NegativeListen(SOCIALDATA* data)
+int ALS_NegativeListen(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -388,7 +392,7 @@ int ALS_NegativeListen(SOCIALDATA* data)
 	return 0;
 }
 
-int ALS_Listen(SOCIALDATA* data)
+int ALS_Listen(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -405,7 +409,7 @@ int ALS_Listen(SOCIALDATA* data)
 	return 0;
 }
 
-int ALS_GoodBye(SOCIALDATA* data)
+int ALS_GoodBye(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -432,34 +436,7 @@ int ALS_GoodBye(SOCIALDATA* data)
 	return 0;
 }
 
-//original rotation frames on the original version of the sassy animation
-/*
-NJS_MKEY_Alt stru_37EB918[20] =
-{
-  { 0, { 0, 0, 0 } },
-  { 1, { 0, 0, 0 } },
-  { 2, { 0, 809, 0 } },
-  { 3, { 0, 3640, 0 } },
-  { 4, { 65503, 10113, 0 } },
-  { 5, { 65469, 18608, 0 } },
-  { 6, { 0, 25485, 0 } },
-  { 7, { 262, 29207, 0 } },
-  { 8, { 627, 31311, 0 } },
-  { 9, { 910, 32767, 0 } },
-  { 10, { 1031, 35862, 0 } },
-  { 11, { 910, 32767, 0 } },
-  { 12, { 0, 0, 0 } },
-  { 13, { 65461, 63337, 0 } },
-  { 14, { 0, 3640, 0 } },
-  { 15, { 65480, 14335, 0 } },
-  { 16, { 0, 25485, 0 } },
-  { 17, { 436, 30340, 0 } },
-  { 18, { 910, 32767, 0 } },
-  { 19, { 910, 32767, 0 } }
-};
-*/
-
-int ALS_SassyBye(SOCIALDATA* data)
+int ALS_SassyBye(SOCIAL_ACTOR* data)
 {
 	if (data->bhvStatus.Mode == 0)
 	{
@@ -495,7 +472,7 @@ int ALS_SassyBye(SOCIALDATA* data)
 	return 0;
 }
 
-int ALS_Lock(SOCIALDATA* data)
+int ALS_Lock(SOCIAL_ACTOR* data)
 {
 	return 0;
 }
@@ -576,8 +553,7 @@ float ALS_AngryChance(task* chao, task* otherChao)
 	return chance;
 }
 
-void ALS_ChatSetup(task* a1, task* a2)
-{
+void ALS_ChatSetup(task* a1, task* a2) {
 	task* social = Social_Create(ALS_Listen);
 
 	ALW_CommunicationOff(a1);
@@ -603,6 +579,8 @@ void ALS_ChatSetup(task* a1, task* a2)
 	bool angry = false;
 	bool flipped = 0; //this value is so that the conversation goes back and forth
 	int talkingTopicCount = 4 + (int)(njRandom() * 6.99f);
+	Social_QueueBehavior(social, (njRandom() < 0.5) ? SOCIAL_CHAO1 : SOCIAL_CHAO2, ALS_Talk);
+	return;
 
 	for (int i = 0; i < talkingTopicCount; i++)
 	{
@@ -669,31 +647,6 @@ int ALBHV_TalkTest(task* a1)
 	return 0;
 }
 
-int ALBHV_HandShake(task* a1)
-{
-	chaowk* wk = GET_CHAOWK(a1);
-	if (wk->Behavior.Mode == 0)
-	{
-		AL_SetMotionLink(a1, 402);
-		wk->Behavior.Timer = 60;
-		wk->Behavior.Mode++;
-	}
-	else
-	{
-		ALW_TurnToLockOn(a1, 512);
-
-		wk->Behavior.Timer--;
-		if (!wk->Behavior.Timer)
-		{
-			//return to default face
-			//AL_FaceChangeEye(a1, ChaoEyes_Normal);
-			//AL_FaceChangeMouth(a1, );
-			//ALBHV_TalkTest(a1);
-			return 1;
-		}
-	}
-	return 0;
-}
 int ALBHV_StepBack(task* a1)
 {
 	chaowk* wk = GET_CHAOWK(a1);
@@ -733,21 +686,18 @@ int ALBHV_Talk(task* a1)
 	ALW_CommunicationOn(a1, otherChao);
 
 	AL_SetBehavior(otherChao, ALBHV_WaitForSocialArrive); //wait for chao to arrive
-	AL_SetNextBehavior(otherChao, ALBHV_HandShake);       //shake hands
-	AL_SetNextBehavior(otherChao, ALBHV_LockUp);          //wait until other chao steps back and inits talking
+	// AL_SetNextBehavior(otherChao, ALBHV_HandShake);       //shake hands
 
 	if(!gConfigVal.PathfindingEnabled) {
-		AL_SetBehavior(a1, (BHV_FUNC)ALBHV_SocialCheck<ALBHV_GoToLockOn_p>);
+		AL_SetBehavior(a1, ALBHV_GoToLockOn);
 	}
 	else {
-#ifdef PATHFINDING
-		AL_SetBehavior(a1, (BHV_FUNC)ALBHV_SocialCheck<ALBHV_SetNaviTarget<NAVIGATION_TYPE::LOCKON>>);
-		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_SocialCheck<ALBHV_CheckNavigate>);
-		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_SocialCheck<ALBHV_Navigation>);
-#endif
+		AL_SetBehavior(a1, (BHV_FUNC)ALBHV_SetNaviTarget<NAVIGATION_TYPE::LOCKON>);
+		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_CheckNavigate);
+		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_Navigation);
 	}
 
-	AL_SetNextBehavior(a1, ALBHV_HandShake);              //shake hands
+	// AL_SetNextBehavior(a1, ALBHV_HandShake);              //shake hands
 	AL_SetNextBehavior(a1, ALBHV_StepBack);               //step back a bit so that theyre not super close to eachother when talking
 	AL_SetNextBehavior(a1, ALBHV_TalkTest);               //init talking
 
