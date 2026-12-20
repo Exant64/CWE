@@ -15,7 +15,7 @@ static uint32_t GetChaoNaviExcludeFlags(task *tp) {
     uint32_t flags = 0;
 
     if (AL_ParameterGetSkill(tp, SKILL_SWIM) < GET_GLOBAL()->SkillSwimBataashi) {
-        flags |= NAV_FLAGS_SWIM;
+        // flags |= NAV_FLAGS_SWIM;
     }
 
     return flags;
@@ -93,8 +93,7 @@ int ALBHV_Navigation(task* tp) {
         MD_SWIM,
         MD_CLIMB_START,
         MD_CLIMB_1,
-        MD_CLIMB_2,
-        MD_ARRIVE
+        MD_CLIMB_2
     };
 
     auto work = GET_CHAOWK(tp);
@@ -187,12 +186,6 @@ int ALBHV_Navigation(task* tp) {
         }
 
         case MD_SWIM: {
-            // attempt at code for climbing out
-            if(move->Flag & 0x4000) {
-                bhv->Timer = 0;
-                bhv->Mode = MD_CLIMB_START;
-            }
-            
             // AL_CheckWater logic, but with flag logic removed, we can do that right here cleaner
             if(work->pos.y + 2 < move->WaterY) {
                 if(move->Velo.y < 0) {
@@ -266,10 +259,6 @@ int ALBHV_Navigation(task* tp) {
                 bhv->Mode = MD_WALK_START;
             }
             break;
-
-        case MD_ARRIVE: {
-            return BHV_RET_FINISH;
-        }
     }
 
     switch (bhv->Mode) {
@@ -286,14 +275,19 @@ int ALBHV_Navigation(task* tp) {
 
         case MD_WALK:
         case MD_SWIM:
+            // attempt at code for climbing out
+            if(move->Flag & 0x4000) {
+                bhv->Timer = 0;
+                bhv->Mode = MD_CLIMB_START;
+            }
+
             const float dist = njDistanceP2P(&work->pos, &work_cwe->NaviAimPos);
 			if (dist > 0 && dist < 4) {
                 if(bhv->SubMode == work_cwe->NaviPointCount - 1) {
-                    bhv->Mode = MD_ARRIVE;
+                    return BHV_RET_FINISH;
                 }
-                else {
-                    work_cwe->NaviAimPos = work_cwe->pNaviPoints[++bhv->SubMode];
-                }
+
+                work_cwe->NaviAimPos = work_cwe->pNaviPoints[++bhv->SubMode];
 			}
             
             break;

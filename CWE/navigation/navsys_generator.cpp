@@ -410,9 +410,12 @@ bool NavSysGenerator::CheckIfPointInsideAnyClimbSpot(const std::vector<ClimbSpot
     return false;
 }
 
-std::vector<NJS_POINT3> NavSysGenerator::GenerateOffMeshClimbSpots(rcHeightfield* solid, const int walkableRadius, const int walkableClimb, const std::vector<ClimbSpot>& spots) const {
-    // we convert the positions we spawn them at to our own little cell system
-    // to not spam them in too many places
+std::vector<NJS_POINT3> NavSysGenerator::GenerateOffMeshClimbSpots(
+    rcHeightfield* solid,
+    const int walkableRadius,
+    const int walkableClimb,
+    const std::vector<ClimbSpot>& spots) const
+{
     const int climbCellSize = 6;
     std::unordered_set<uint32_t> climbSpotSet;
 
@@ -427,14 +430,69 @@ std::vector<NJS_POINT3> NavSysGenerator::GenerateOffMeshClimbSpots(rcHeightfield
 
     std::vector<NJS_POINT3> offmesh;
 
+    const auto hasClearance = [&](int x, int z, const rcSpan* span) {
+        const int requiredHeight = int(ceilf(m_config.m_agentHeight / m_config.m_cellHeight));
+        const int top = span->smax;
+
+        for (const rcSpan* other = solid->spans[x + z * solid->width]; other; other = other->next) {
+            if (other == span) {
+                continue;
+            }
+
+            if (other->smin <= top + requiredHeight && other->smax > top) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    const auto hasClimbClearance = [&](
+        int x, int z,
+        int neighborX, int neighborZ,
+        const rcSpan* from,
+        const rcSpan* to
+    )  {
+        if (!from || !to) {
+            return false;
+        }
+
+        if (!hasClearance(x, z, from)) {
+            return false;
+        }
+
+        if (!hasClearance(neighborX, neighborZ, to)) {
+            return false;
+        }
+
+        const int low = NJM_MIN(from->smax, to->smax);
+        const int high = NJM_MAX(from->smax, to->smax);
+
+        for (const rcSpan* span = solid->spans[x + z * solid->width]; span; span = span->next) {
+            if (span == from) {
+                continue;
+            }
+
+            if (span->smin <= high && span->smax >= low) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
     for (int z = 0; z < solid->height; ++z) {
         for (int x = 0; x < solid->width; ++x) {
             rcSpan* span = solid->spans[x + z * solid->width];
+
             while (span) {
-                // if we're not in water,
-                // OR we are, but the next area is water too
-                // skip em (on multiple water spans on top of eachother, we only wanna calc climb with the top one)
-                if(span->area != NAV_AREA_WATER || (span->next && span->next->area == NAV_AREA_WATER)) {
+                const NJS_POINT3 startPos = {
+                    solid->bmin[0] + (float(x) + 0.5f) * solid->cs,
+                    solid->bmin[1] + (float(span->smax) + 0.5f) * solid->ch,
+                    solid->bmin[2] + (float(z) + 0.5f) * solid->cs
+                };
+
+                if (!CheckIfPointInsideAnyClimbSpot(spots, startPos)) {
                     span = span->next;
                     continue;
                 }
@@ -442,7 +500,8 @@ std::vector<NJS_POINT3> NavSysGenerator::GenerateOffMeshClimbSpots(rcHeightfield
                 const int climbX = x / climbCellSize;
                 const int climbZ = z / climbCellSize;
                 const uint32_t climbIndex = getHashIndex(climbX, span->smax, climbZ);
-                if(climbSpotSet.contains(climbIndex)) {
+
+                if (climbSpotSet.contains(climbIndex)) {
                     span = span->next;
                     continue;
                 }
@@ -454,58 +513,38 @@ std::vector<NJS_POINT3> NavSysGenerator::GenerateOffMeshClimbSpots(rcHeightfield
                     const int neighborZ = z + dirZ;
 
                     if (neighborX < 0 || neighborZ < 0 || neighborX >= solid->width || neighborZ >= solid->height) {
-                        break;
+                        continue;
                     }
 
                     rcSpan* neighborSpan = solid->spans[neighborX + neighborZ * solid->width];
-                    while(neighborSpan) {
-                        // if the water surface (smax) isn't in the interval of the neighboring ground, then invalid
-                        if(neighborSpan->area != RC_WALKABLE_AREA || neighborSpan->smin >= span->smin || neighborSpan->smax < span->smax) {
+
+                    while (neighborSpan) {
+                        if (neighborSpan->area != RC_WALKABLE_AREA) {
                             neighborSpan = neighborSpan->next;
                             continue;
                         }
 
-                        // sometimes water geometry spans past where it visually ends, and tries to connect to ground next to it
-                        // this is usually below the actual walkable geo so we try to filter those out here
-                        // basically if floor above is in the interval of the climbspot then the chao would hit it's head, so it's invalid
-                        if(span->next) {
-                            if(neighborSpan->smin <= span->next->smax && neighborSpan->smax >= span->next->smax) {
-                                neighborSpan = neighborSpan->next;
-                                continue;
-                            }
-                        }
-
-                        // filter out any obviously too high walls
-                        // (EC garden walls recognized as climb because SADX gardens are covered in one big CCLIMB)
-                        if(njAbs(float(span->smax) - float(neighborSpan->smax)) * solid->ch > 250) {
+                        if (neighborSpan->smin >= span->smax || neighborSpan->smax <= span->smax) {
                             neighborSpan = neighborSpan->next;
                             continue;
                         }
 
-                        #if 0
-                        // if the spot was already climbable, no need to mark it
-                        if((int)neighborSpan->smax - (int)span->smax <= walkableClimb) {
-                            neighborSpan = neighborSpan->next;
-                            continue;
-                        }
-                        #endif
+                        const int heightDelta = njAbs((int)neighborSpan->smax - (int)span->smax);
 
-                        const NJS_POINT3 startPos = {
-                            solid->bmin[0] + (float(x) + 0.5f) * solid->cs,
-                            solid->bmin[1] + (float(span->smax) + 0.5f) * solid->ch,
-                            solid->bmin[2] + (float(z) + 0.5f) * solid->cs
-                        };
-
-                        if(!CheckIfPointInsideAnyClimbSpot(spots, startPos)) {
+                        if (heightDelta <= walkableClimb) {
                             neighborSpan = neighborSpan->next;
                             continue;
                         }
 
-                        const NJS_VECTOR pushDirection = {
-                            dirX * (walkableRadius * 2.f) * solid->cs,
-                            0,
-                            dirZ * (walkableRadius * 2.f) * solid->cs
-                        };
+                        if (heightDelta * solid->ch > 250) {
+                            neighborSpan = neighborSpan->next;
+                            continue;
+                        }
+
+                        if (!hasClimbClearance(x, z, neighborX, neighborZ,span, neighborSpan)) {
+                            neighborSpan = neighborSpan->next;
+                            continue;
+                        }
 
                         const NJS_POINT3 endPos = {
                             solid->bmin[0] + (float(neighborX) + 0.5f) * solid->cs,
@@ -516,19 +555,11 @@ std::vector<NJS_POINT3> NavSysGenerator::GenerateOffMeshClimbSpots(rcHeightfield
                         climbSpotSet.insert(climbIndex);
 
                         offmesh.insert(offmesh.end(), {
-                            {
-                                startPos.x - pushDirection.x,
-                                startPos.y,
-                                startPos.z - pushDirection.z
-                            }, 
-                            {
-                                endPos.x + pushDirection.x,
-                                endPos.y,
-                                endPos.z + pushDirection.z
-                            }
+                            startPos,
+                            endPos
                         });
 
-                        break;                      
+                        break;
                     }
                 }
 
