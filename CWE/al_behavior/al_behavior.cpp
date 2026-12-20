@@ -1,10 +1,11 @@
-#include "al_parameter.h"
 #include "stdafx.h"
+#include "al_parameter.h"
 #include <Chao.h>
 #include "al_emotion.h"
 #include <al_garden_info.h>
 #include <al_behavior/al_intention.h>
 #include <al_behavior/albhv.h>
+#include <al_behavior/al_social_intention.h>
 #include <alo_accessory.h>
 #include <ChaoMain.h>
 #include <AL_ModAPI.h>
@@ -60,6 +61,14 @@ void AL_SetBehavior(task* a1, BHV_FUNC a2)
 void AL_SetNextBehavior(task* a1, BHV_FUNC a2)
 {
 	Chao_BehaviourQueue(a1, (int)a2);
+}
+
+void AL_ResetBehavior(AL_BEHAVIOR* bhv) {
+    bhv->Mode = 0;
+    bhv->SubMode = 0;
+    bhv->Timer = 0;
+    bhv->SubTimer = 0;
+    bhv->LimitTimer = 3600;
 }
 
 void* AL_BehaviorGetUserData(task* tp) {
@@ -595,6 +604,11 @@ static void AL_BehaviorResetParameter_r(task* tp) {
 	if (work->pNaviPoints) {
 		FREE(work->pNaviPoints);
 		work->pNaviPoints = NULL;
+	}
+
+	if (work->pSocialTask) {
+		Social_SignalEnd(work->pSocialTask);
+		work->pSocialTask = NULL;
 	}
 }
 

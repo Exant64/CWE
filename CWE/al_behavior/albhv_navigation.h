@@ -1,5 +1,6 @@
 #pragma once
 
+#include "al_behavior/al_social_intention.h"
 #include "stdafx.h"
 
 #include <Chao.h>
@@ -7,20 +8,23 @@
 
 enum class NAVIGATION_TYPE {
     AIM,
-    LOCKON
+    LOCKON,
+    SOCIAL
 };
 
 template <NAVIGATION_TYPE type>
 int ALBHV_SetNaviTarget(task* tp) {
     auto work = GET_CHAOWK_CWE(tp);
-    MOVE_WORK* move = GET_MOVE_WORK(tp);
 
     switch (type) {
         case NAVIGATION_TYPE::AIM:
-            work->NaviTargetPos = move->AimPos;
+            work->NaviTargetPos = GET_MOVE_WORK(tp)->AimPos;
             break;
         case NAVIGATION_TYPE::LOCKON:
             work->NaviTargetPos = ALW_GetLockOnTask(tp)->twp->pos;
+            break;
+        case NAVIGATION_TYPE::SOCIAL:
+            work->NaviTargetPos = Social_ChaoGetOther(tp, OTHER0)->twp->pos;
             break;
     }
 

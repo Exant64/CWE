@@ -19,7 +19,6 @@
 #include "al_social.h"
 
 #include "al_behavior/albhv.h"
-#include "al_behavior/alsbhv.h"
 #include "al_behavior/al_intention.h"
 
 #include "al_palette.h"

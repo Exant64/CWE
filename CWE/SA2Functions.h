@@ -528,3 +528,12 @@ static Angle AdjustAngle(Angle ang0, Angle ang1, Angle dang) {
 
     return (Uint16)diff;
 }
+
+static Angle DiffAngle(Angle ang0, Angle ang1) {
+    ang0 = (Uint16) ang0;
+    ang1 = (Uint16) ang1;
+
+    const Sangle diff = (Sangle) (ang1 - ang0);
+
+    return (diff & 0x8000) ? -diff : diff;
+}

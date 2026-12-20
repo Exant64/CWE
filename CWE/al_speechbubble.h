@@ -8,6 +8,7 @@ enum eSpeechPos {
 };
 
 enum {
+	SPEECH_BUBBLE_CHAO,
 	SPEECH_BUBBLE_FRUIT,
 	SPEECH_BUBBLE_ACCESSORY,
 	SPEECH_BUBBLE_MASK,
@@ -26,4 +27,4 @@ enum {
 };
 
 void AL_SpeechBubbleSetFlags(task* tp, Uint32 flags);
-task* AL_SpeechBubbleCreate(task* pChao, CHAO_SAVE_INFO* pChaoData, Uint32 entryType, Uint32 entry, eSpeechPos position, Uint32 spawnTimer, Uint32 aliveTimer);
+task* AL_SpeechBubbleCreate(task* pChao, Uint32 entryType, Uint32 entry, void* pSaveInfo, eSpeechPos position, Uint32 spawnTimer, Uint32 aliveTimer);

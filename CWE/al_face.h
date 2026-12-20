@@ -1,4 +1,7 @@
 #pragma once
+
+#include "stdafx.h"
+
 void AL_FaceInit();
 void Chao_MoreFaceExpression(task* a1);
 

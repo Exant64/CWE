@@ -105,6 +105,7 @@ static speech_bubble_entry_objtex_pair MusicObjListCWE[] = {
 };
 
 static speech_bubble_entry_new entries_new[NB_SPEECH_ENTRY] = {
+	{-1,  NULL, NULL, NULL, 0, 0, 1},
 	{ALW_CATEGORY_FRUIT, NULL, NULL, NULL, 0, 0, 1},
 	{ALW_CATEGORY_ACCESSORY, NULL, NULL, NULL, 0, 0, 1},
 	{ALW_CATEGORY_MASK, NULL, NULL, NULL, 0, 0, 1},
@@ -401,7 +402,7 @@ void AL_SpeechBubbleSetFlags(task* tp, Uint32 flags) {
 	work->flags = flags;
 }
 
-task* AL_SpeechBubbleCreate(task* pChao, CHAO_SAVE_INFO* pChaoData, Uint32 entryType, Uint32 entry, eSpeechPos position, Uint32 spawnTimer, Uint32 aliveTimer) {
+task* AL_SpeechBubbleCreate(task* pChao, Uint32 type, Uint32 kind, void* pSaveInfo, eSpeechPos position, Uint32 spawnTimer, Uint32 aliveTimer) {
 	task* obj = CreateChildTask(0, AL_SpeechBubbleExecutor, pChao);
 
 	obj->disp_dely = AL_SpeechBubbleDisplayer;
@@ -414,14 +415,14 @@ task* AL_SpeechBubbleCreate(task* pChao, CHAO_SAVE_INFO* pChaoData, Uint32 entry
 	work->mode = SPEECH_MD_SPAWN;
 	work->pChao = NULL;
 	work->scl = 0.f;
-	work->entryType = entryType;
-	work->entryID = entry;
+	work->entryType = type;
+	work->entryID = kind;
 	work->position = position;
 	work->spawnTimer = spawnTimer;
 	work->aliveTimer = aliveTimer;
 
-	if (pChaoData) {
-		work->pChao = AL_SpeechBubble_CreateMockChao(pChaoData);
+	if (type == SPEECH_BUBBLE_CHAO && pSaveInfo) {
+		work->pChao = AL_SpeechBubble_CreateMockChao((CHAO_SAVE_INFO*)pSaveInfo);
 	}
 
 	CreateTween(obj, EASE_IN, INTERP_EXPO, &work->scl, 1.35f, spawnTimer, [](task* pParent) {

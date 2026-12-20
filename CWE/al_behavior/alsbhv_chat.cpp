@@ -5,7 +5,7 @@
 #include "../al_social.h"
 #include "../al_world.h"
 #include "albhv.h"
-#include "alsbhv.h"
+#include "alsbhv_common.h"
 #include "playsound.h"
 #include <random>
 
@@ -294,10 +294,6 @@ void __cdecl ALS_TalkFace(SOCIAL_ACTOR* data)
 	//	AL_FaceSetMouth(data->chaoPointer, ChaoMouth_Open, 15 * multiplier);
 }
 
-static void ALS_ChatMixer(SOCIAL_ACTOR* data) {
-
-}
-
 static int ALS_Talk(SOCIAL_ACTOR* data) {
 	auto& bhv = data->bhvStatus;
 	task* pChao = data->chaoPointer;
@@ -321,8 +317,6 @@ static int ALS_Talk(SOCIAL_ACTOR* data) {
 		if (!--data->bhvStatus.Timer) {
 			AL_FaceChangeEye(pChao, ChaoEyes_Normal);
 			AL_FaceChangeMouth(pChao, GET_CHAOWK(pChao)->Face.MouthDefaultNum);
-
-			ALS_ChatMixer(data);
 
 			return 1;
 		}
@@ -443,33 +437,6 @@ int ALS_GoodBye(SOCIAL_ACTOR* data)
 	}
 	return 0;
 }
-
-//original rotation frames on the original version of the sassy animation
-/*
-NJS_MKEY_Alt stru_37EB918[20] =
-{
-  { 0, { 0, 0, 0 } },
-  { 1, { 0, 0, 0 } },
-  { 2, { 0, 809, 0 } },
-  { 3, { 0, 3640, 0 } },
-  { 4, { 65503, 10113, 0 } },
-  { 5, { 65469, 18608, 0 } },
-  { 6, { 0, 25485, 0 } },
-  { 7, { 262, 29207, 0 } },
-  { 8, { 627, 31311, 0 } },
-  { 9, { 910, 32767, 0 } },
-  { 10, { 1031, 35862, 0 } },
-  { 11, { 910, 32767, 0 } },
-  { 12, { 0, 0, 0 } },
-  { 13, { 65461, 63337, 0 } },
-  { 14, { 0, 3640, 0 } },
-  { 15, { 65480, 14335, 0 } },
-  { 16, { 0, 25485, 0 } },
-  { 17, { 436, 30340, 0 } },
-  { 18, { 910, 32767, 0 } },
-  { 19, { 910, 32767, 0 } }
-};
-*/
 
 int ALS_SassyBye(SOCIAL_ACTOR* data)
 {
@@ -721,21 +688,20 @@ int ALBHV_Talk(task* a1)
 	ALW_CommunicationOn(a1, otherChao);
 
 	AL_SetBehavior(otherChao, ALBHV_WaitForSocialArrive); //wait for chao to arrive
-	AL_SetNextBehavior(otherChao, ALBHV_HandShake);       //shake hands
-	AL_SetNextBehavior(otherChao, ALBHV_LockUp);          //wait until other chao steps back and inits talking
+	// AL_SetNextBehavior(otherChao, ALBHV_HandShake);       //shake hands
 
 	if(!gConfigVal.PathfindingEnabled) {
-		AL_SetBehavior(a1, (BHV_FUNC)ALBHV_SocialCheck<ALBHV_GoToLockOn_p>);
+		AL_SetBehavior(a1, ALBHV_GoToLockOn);
 	}
 	else {
 #ifdef PATHFINDING
-		AL_SetBehavior(a1, (BHV_FUNC)ALBHV_SocialCheck<ALBHV_SetNaviTarget<NAVIGATION_TYPE::LOCKON>>);
-		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_SocialCheck<ALBHV_CheckNavigate>);
-		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_SocialCheck<ALBHV_Navigation>);
+		AL_SetBehavior(a1, (BHV_FUNC)ALBHV_SetNaviTarget<NAVIGATION_TYPE::LOCKON>);
+		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_CheckNavigate);
+		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_Navigation);
 #endif
 	}
 
-	AL_SetNextBehavior(a1, ALBHV_HandShake);              //shake hands
+	// AL_SetNextBehavior(a1, ALBHV_HandShake);              //shake hands
 	AL_SetNextBehavior(a1, ALBHV_StepBack);               //step back a bit so that theyre not super close to eachother when talking
 	AL_SetNextBehavior(a1, ALBHV_TalkTest);               //init talking
 

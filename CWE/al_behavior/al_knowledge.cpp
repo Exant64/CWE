@@ -206,14 +206,18 @@ bool AL_KW_IDExists(const CHAO_ID& id)
 	return false;
 }
 
-CHAO_PARAM_GC* AL_KW_FindChaoBasedOnId(const CHAO_ID& id)
-{
-	for (size_t i = 0; i < ChaoInfo::Instance().Count(); i++)
-	{
-		if (AL_KW_CompareID(ChaoInfo::Instance()[i].ChaoID, id))
-			return &ChaoInfo::Instance()[i];
+CHAO_PARAM_GC* AL_KW_FindChaoBasedOnId(const CHAO_ID& id) {
+	if (!id.id[0] && !id.id[1]) {
+		return NULL;
 	}
-	return nullptr;
+
+	for (size_t i = 0; i < ChaoInfo::Instance().Count(); ++i) {
+		if (AL_KW_CompareID(ChaoInfo::Instance()[i].ChaoID, id)) {
+			return &ChaoInfo::Instance()[i];
+		}
+	}
+
+	return NULL;
 }
 
 int AL_KW_GetFriendCount(task* a1)
@@ -226,6 +230,15 @@ int AL_KW_GetFriendCount(task* a1)
 			count++;
 	}
 	return count;
+}
+
+Sint8 AL_KW_GetLikeness(task* pChao, task* pOtherChao) {
+	return 0;
+}
+
+const bool AL_KW_IsParentOf(const CHAO_PARAM_GC* pParent, const CHAO_PARAM_GC* pChild) {
+	return AL_KW_CompareID(pParent->ChaoID, pChild->gene.FatherID) ||
+		AL_KW_CompareID(pParent->ChaoID, pChild->gene.MotherID);
 }
 
 void __cdecl AL_KW_MeetChao(task* a1, int index, KW_MEET_TYPE meetType)

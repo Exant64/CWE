@@ -4,7 +4,6 @@
 #include "../al_social.h"
 #include "../al_world.h"
 #include "../ninja_functions.h"
-#include "alsbhv.h"
 #include <random>
 #include "al_knowledge.h"
 #include "..//AL_ModAPI.h"

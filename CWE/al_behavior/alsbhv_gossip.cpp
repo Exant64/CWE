@@ -1,357 +1,567 @@
-#include "stdafx.h"
-#include "..//SA2ModLoader.h"
-#include "..//Chao.h"
-#include "../al_social.h"
-#include "../al_world.h"
-#include "alsbhv.h"
-#include "../al_social.h"
-#include "../ninja_functions.h"
-#include <random>
+#include "Chao.h"
+#include "SA2Structs.h"
+#include "al_chao_info.h"
+#include "al_emotion.h"
+#include "al_motion.h"
+#include "al_social.h"
+#include "al_world.h"
+#include "alsbhv_common.h"
 #include <al_speechbubble.h>
 #include <al_behavior/al_knowledge.h>
-#include "albhv.h"
+#include "al_behavior/al_social_intention.h"
+#include "chaoenum.h"
+#include "ninja.h"
 
-// gets chao he doesn't know (
-static CHAO_SAVE_INFO* GetGossipDoesntKnowSubject(task* pChao, task* pOtherChao) {
-	chaowk* work = GET_CHAOWK(pChao);
+#include <algorithm>
+#include <numeric>
+#include <unordered_map>
+#include <vector>
+#include <set>
 
-	const size_t maxGossip = 25;
-	CHAO_SAVE_INFO* pGossipList[maxGossip];
-	size_t nbGossip = 0;
+static constexpr size_t GossipMinTopics = 3;
+static constexpr size_t GossipMaxTopics = 8;
+static constexpr int GossipSpeechSpawnTimer = 45;
+static constexpr int GossipSpeechStayTimer = 90;
+static constexpr int GossipTotalTimer = GossipSpeechSpawnTimer * 2 + GossipSpeechStayTimer;
 
-	const size_t chaoCount = ALW_CountEntry(0);
-	for (size_t i = 0; i < chaoCount; i++) {
-		if (nbGossip >= maxGossip) break;
+struct GossipTopicItem {
+	Uint32 Type;
+	Uint32 Kind;
+	void* pSaveInfo;
+	Uint32 Flags;
 
-		task* tp = ALW_GetTaskCount(0, i);
-		if (!tp || tp == pChao || tp == pOtherChao) continue;
-
-		pGossipList[nbGossip++] = (CHAO_SAVE_INFO*)GET_CHAOPARAM(tp);
+	bool operator==(const GossipTopicItem& other) const {
+		return Type == other.Type &&
+			Kind == other.Kind &&
+			pSaveInfo == other.pSaveInfo &&
+			Flags == other.Flags;
 	}
 
-	if (!nbGossip) return NULL;
+	bool operator<(const GossipTopicItem& other) const {
+		return Type < other.Type &&
+			Kind < other.Kind &&
+			pSaveInfo < other.pSaveInfo &&
+			Flags < other.Flags;
+	}
+};
 
-	return pGossipList[int(njRandom() * (nbGossip - 0.0001f))];
-}
+struct GossipTopic {
+	CHAO_PARAM_GC* pSubject;
+	GossipTopicItem Item;
+};
 
-// gets chao that he personally knows (met with more than once) or parents
-static CHAO_SAVE_INFO* GetGossipKnowsSubject(task* pChao) {
-	chaowk* work = GET_CHAOWK(pChao);
+class GossipTopicGenerator final {
+private:
+	std::unordered_map<CHAO_PARAM_GC*, std::vector<GossipTopicItem>> m_topicMap;
+	std::vector<CHAO_PARAM_GC*> m_subjects[2];
+	std::set<CHAO_PARAM_GC*> m_hasNoTopicItems;
+	size_t m_totalTopic[2];
+	std::unordered_map<CHAO_PARAM_GC*, std::vector<CHAO_PARAM_GC*>> m_parentMap;
 
-	const size_t maxGossip = 25;
-	CHAO_SAVE_INFO* pGossipList[maxGossip];
-	size_t nbGossip = 0;
+	void CreateParentMap() {
+		const auto add = [&](CHAO_PARAM_GC* pParent, CHAO_PARAM_GC* pChild) {
+			if (!m_parentMap.contains(pParent)) {
+				m_parentMap.insert({pParent, {pChild}});
+				return;
+			}
 
-	const size_t nbFriends = AL_KW_GetFriendCount(pChao);
+			m_parentMap[pParent].push_back(pChild);
+		};
 
-	for (size_t i = 0; i < nbFriends; i++) {
-		if (nbGossip >= maxGossip) break;
+		for(const auto& param : ChaoInfo::Instance()) {
+			const auto pFather = AL_KW_FindChaoBasedOnId(param->gene.FatherID);
+			if(pFather) {
+				add(pFather, param);
+			}
+
+			const auto pMother = AL_KW_FindChaoBasedOnId(param->gene.MotherID);
+			if (pMother) {
+				add(pMother, param);
+			}
+		}
+	}
+
+	std::vector<GossipTopicItem> CreateTopics(CHAO_PARAM_GC* pParam) {
+		std::vector<GossipTopicItem> items;
+
+		const auto addEntry = [&](Uint32 type, Uint32 kind, Uint32 flags = 0) {
+			GossipTopicItem topic = {
+				type,
+				kind,
+				NULL,
+				flags
+			};
+
+			items.push_back(topic);
+		};
+
+		if (m_parentMap.contains(pParam)) {
+			const auto& childList = m_parentMap[pParam];
+			const size_t index = size_t(njRandom() * (float(childList.size()) - 0.0001f));
+			
+			GossipTopicItem topic = {
+				SPEECH_BUBBLE_CHAO,
+				0,
+				childList[index],
+				0
+			};
+
+			items.push_back(topic);
+		}
+
+		#if 0
+		for (size_t i = 0; i < _countof(param.Accessories); i++) {
+			if (!param.Accessories[i].ID[0]) continue;
+
+			addEntry(SPEECH_BUBBLE_ACCESSORY, param.Accessories[i] - 1);
+		}
+		#endif
+
+		if (pParam->body.ObakeHead) {
+			addEntry(SPEECH_BUBBLE_MASK, pParam->body.ObakeHead);
+		}
+
+		if (pParam->body.MedalNum) {
+			addEntry(SPEECH_BUBBLE_MEDAL, pParam->body.MedalNum - 1);
+		}
+
+		for (size_t i = 0; i < NB_AL_STOY; i++) {
+			if (pParam->knowledge.SToyFlag & (1 << i)) {
+				addEntry(SPEECH_BUBBLE_STOY, i);
+			}
+		}
+
+		for (size_t i = 0; i < NB_AL_MUSIC; i++) {
+			if (pParam->knowledge.MusicFlag & (1 << i)) {
+				addEntry(SPEECH_BUBBLE_MUSIC, i);
+			}
+		}
+
+		const float favoriteFruitTopicChance = 0.4f;
+
+		// this one is random so that chao that don't have too many topics don't always show this
+		if (njRandom() < favoriteFruitTopicChance) {
+			switch (pParam->emotion.Taste) {
+				case TASTE_LS_DT:
+				case TASTE_LS_DC:
+					addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_SquareFruit);
+					break;
+				case TASTE_LC_DT:
+				case TASTE_LC_DS:
+					addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_RoundFruit);
+					break;
+				case TASTE_LT_DS:
+				case TASTE_LT_DC:
+					addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_TriangleFruit);
+					break;
+			}
+		}
+
+		if (njRandom() < favoriteFruitTopicChance) {
+			switch (pParam->emotion.Taste) {
+				case TASTE_LS_DT:
+				case TASTE_LC_DT:
+					addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_TriangleFruit, SPEECH_BUBBLE_FLAG_DISLIKE);
+					break;
+				case TASTE_LT_DS:
+				case TASTE_LC_DS:
+					addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_SquareFruit, SPEECH_BUBBLE_FLAG_DISLIKE);
+					break;
+				case TASTE_LS_DC:
+				case TASTE_LT_DC:
+					addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_RoundFruit, SPEECH_BUBBLE_FLAG_DISLIKE);
+					break;
+			}
+		}
+
+		if (pParam->emotion.State[EM_ST_BREED - EM_ST_SLEEPY] == GET_GLOBAL()->EmotionStateLimit) {
+			addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_HeartFruit);
+		}
+
+		if (pParam->type == TYPE_CHILD) {
+			if (pParam->body.growth >= 0.9) {
+				addEntry(SPEECH_BUBBLE_COCOON, 0);
+			}
+		}
+		else if (pParam->life < 200) {
+			if (pParam->like < GET_GLOBAL()->SucceedBoundaryUserLike) {
+				addEntry(SPEECH_BUBBLE_COCOON, 2);
+			}
+			else {
+				addEntry(SPEECH_BUBBLE_COCOON, 1);
+			}
+		}
+
+		return items;
+	}
+
+	void AddSubject(size_t actorIndex, CHAO_PARAM_GC* pParam) {
+		if(m_hasNoTopicItems.contains(pParam)) {
+			return;
+		}
+
+		if(!m_topicMap.contains(pParam)) {
+			auto vec = CreateTopics(pParam);
+
+			if (vec.empty()) {
+				m_hasNoTopicItems.insert(pParam);
+				return;
+			}
+
+			m_topicMap.insert({pParam, std::move(vec)});
+		}
+
+		m_subjects[actorIndex].push_back(pParam);
+	}
+
+	void FindKnownSubjects(task* pChao, task* pOtherChao, size_t actorIndex) {
+		const size_t nbFriends = AL_KW_GetFriendCount(pChao);
 		
-		const auto& entry = GET_CHAOPARAM(pChao)->knowledge.chao[i];
-		if (entry.meet > 1) {
-			CHAO_SAVE_INFO* pParam = (CHAO_SAVE_INFO*)AL_KW_FindChaoBasedOnId(entry.id);
-			if (!pParam) continue;
+		for (size_t i = 0; i < nbFriends; ++i) {
+			const auto& entry = GET_CHAOPARAM(pChao)->knowledge.chao[i];
+			if (entry.meet <= 0) {
+				continue;
+			}
 
-			pGossipList[nbGossip++] = pParam;
+			CHAO_PARAM_GC* pParam = AL_KW_FindChaoBasedOnId(entry.id);
+			if (!pParam || pParam == GET_CHAOPARAM(pChao) || pParam == GET_CHAOPARAM(pOtherChao)) {
+				continue;
+			}
+
+			AddSubject(actorIndex, pParam);
 		}
 	}
 
-	if (!nbGossip) return NULL;
+	void FindLocalSubjects(task* pChao, task* pOtherChao) {
+		const size_t chaoCount = ALW_CountEntry(ALW_CATEGORY_CHAO);
+		for (size_t i = 0; i < chaoCount; ++i) {
+			task* tp = ALW_GetTaskCount(ALW_CATEGORY_CHAO, i);
+			if (!tp || tp == pChao || tp == pOtherChao) {
+				continue;
+			}
 
-	return pGossipList[int(njRandom() * (nbGossip - 0.0001f))];
-}
+			CHAO_PARAM_GC* pParam = GET_CHAOPARAM(tp);
+			for(size_t a = 0; a < 2; ++a) {
+				auto& v = m_subjects[a];
 
-static CHAO_SAVE_INFO* GetGossipSubject(task* pChao) {
-	CHAO_SAVE_INFO* pDoesntKnow = GetGossipDoesntKnowSubject(pChao, ALW_GetLockOnTask(pChao));
-	CHAO_SAVE_INFO* pKnows = GetGossipKnowsSubject(pChao);
-
-	CHAO_SAVE_INFO* pPickedChao = NULL;
-	if (!pDoesntKnow || !pKnows) {
-		return !pDoesntKnow ? pKnows : pDoesntKnow;
-	}
-	
-	return (njRandom() < 0.5) ? pDoesntKnow : pKnows;
-}
-
-static const int GossipSpeechSpawnTimer = 45;
-static const int GossipSpeechStayTimer = 90;
-static const int GossipTotalTimer = GossipSpeechSpawnTimer * 2 + GossipSpeechStayTimer;
-
-static void PickAndSpawnTopicGossipChao(task* pChao, CHAO_SAVE_INFO* gossipData, eSpeechPos pos) {
-	auto& param = gossipData->param;
-	const size_t maxEntries = 32;
-	Uint32 registeredEntryPairs[maxEntries][3];
-	size_t nbEntries = 0;
-
-	const auto addEntry = [&](Uint32 type, Uint32 id, Uint32 flags = 0) {
-		if (nbEntries < maxEntries) {
-			registeredEntryPairs[nbEntries][0] = type;
-			registeredEntryPairs[nbEntries][1] = id;
-			registeredEntryPairs[nbEntries][2] = flags;
-
-			nbEntries++;
-		}
-	};
-	
-	#if 0
-	for (size_t i = 0; i < _countof(param.Accessories); i++) {
-		if (!param.Accessories[i].ID[0]) continue;
-
-		addEntry(SPEECH_BUBBLE_ACCESSORY, param.Accessories[i] - 1);
-	}
-	#endif
-
-	if (param.body.ObakeHead) {
-		addEntry(SPEECH_BUBBLE_MASK, param.body.ObakeHead);
-	}
-
-	if (param.body.MedalNum) {
-		addEntry(SPEECH_BUBBLE_MEDAL, param.body.MedalNum - 1);
-	}
-
-	for (size_t i = 0; i < NB_AL_STOY; i++) {
-		if (param.knowledge.SToyFlag & (1 << i)) {
-			addEntry(SPEECH_BUBBLE_STOY, i);
-		}
-	}
-
-	for (size_t i = 0; i < NB_AL_MUSIC; i++) {
-		if (param.knowledge.MusicFlag & (1 << i)) {
-			addEntry(SPEECH_BUBBLE_MUSIC, i);
-		}
-	}
-
-	const float favoriteFruitTopicChance = 0.4f;
-
-	// this one is random so that chao that don't have too many topics don't always show this
-	if (njRandom() < favoriteFruitTopicChance) {
-		switch (param.emotion.Taste) {
-		case TASTE_LS_DT:
-		case TASTE_LS_DC:
-			addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_SquareFruit);
-			break;
-		case TASTE_LC_DT:
-		case TASTE_LC_DS:
-			addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_RoundFruit);
-			break;
-		case TASTE_LT_DS:
-		case TASTE_LT_DC:
-			addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_TriangleFruit);
-			break;
-		}
-	}
-
-	if (njRandom() < favoriteFruitTopicChance) {
-		switch (param.emotion.Taste) {
-			case TASTE_LS_DT:
-			case TASTE_LC_DT:
-				addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_TriangleFruit, SPEECH_BUBBLE_FLAG_DISLIKE);
-				break;
-			case TASTE_LT_DS:
-			case TASTE_LC_DS:
-				addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_SquareFruit, SPEECH_BUBBLE_FLAG_DISLIKE);
-				break;
-			case TASTE_LS_DC:
-			case TASTE_LT_DC:
-				addEntry(SPEECH_BUBBLE_FRUIT, ChaoFruit_RoundFruit, SPEECH_BUBBLE_FLAG_DISLIKE);
-				break;
-		}
-	}
-
-	if (param.type == TYPE_CHILD) {
-		if (param.body.growth >= 0.9) {
-			addEntry(SPEECH_BUBBLE_COCOON, 0);
-		}
-	}
-	else if (param.life < 200) {
-		if (param.like < GET_GLOBAL()->SucceedBoundaryUserLike) {
-			addEntry(SPEECH_BUBBLE_COCOON, 2);
-		}
-		else {
-			addEntry(SPEECH_BUBBLE_COCOON, 1);
-		}
-	}
-
-	if (nbEntries > 0) {
-		const auto& pickedEntry = registeredEntryPairs[int(njRandom() * (nbEntries - 0.0001f))];
-		AL_SpeechBubbleCreate(pChao, NULL, pickedEntry[0], pickedEntry[1], pos, GossipSpeechSpawnTimer, GossipSpeechStayTimer);
-	}
-}
-
-static void ALS_GossipFace(SOCIAL_ACTOR* data) {
-	task* pChao = data->chaoPointer;
-	auto& bhv = data->bhvStatus;
-
-	bhv.SubTimer++;
-
-	if (bhv.SubTimer % 100 == 0) {
-		float randval = njRandom();
-		if (randval < 0.33f) {
-			AL_FaceChangeEye(pChao, ChaoEyes_Normal);
-		}
-		else if (randval < 0.66f) {
-			AL_FaceChangeEye(pChao, ChaoEyes_Mean);
-		}
-		else {
-			AL_FaceChangeEye(pChao, ChaoEyes_Tiny);
-		}
-	}
-
-	if (bhv.SubTimer % 120 == 0) {
-		// random gossip sound in range of all gossip sounds
-		SE_CallV2(0x604B + njRandom() * (1 + 0x4F - 0x4B - 0.001f), 0, 0, 110, &pChao->twp->pos);
-	}
-
-	if (bhv.SubTimer % 30 == 0) {
-		AL_FaceSetMouth(pChao, ChaoMouth_Open, 15);
-	}
-}
-
-static int ALS_Gossip(SOCIAL_ACTOR* data) {
-	task* pChao = data->chaoPointer;
-	auto& bhv = data->bhvStatus;
-	CHAO_SAVE_INFO* pGossipChaoData = (CHAO_SAVE_INFO*)bhv.UserData;
-
-	switch (bhv.Mode) {
-		case 0:
-			AL_SetMotionLinkStep(pChao, data->parameter1 + 404, 0x30);
-
-			bhv.UserData = GetGossipSubject(pChao);
-
-			bhv.Timer = 2 * GossipTotalTimer + (3 + njRandom() * 4) * 60;
-			bhv.SubTimer = 0;
-
-			bhv.Mode++;
-			break;
-		// mode 1 and 2 cover talking about a chao and then talking about something related to said chao
-		default:
-			bhv.Timer--;
-
-			if ((bhv.Timer % GossipTotalTimer) == 0) {
-				if (pGossipChaoData) {
-					// first talk about the chao in mode 1
-					// then talk about some trait of chao in mode 2
-					switch (bhv.Mode) {
-					case 1:
-						AL_SpeechBubbleCreate(pChao, pGossipChaoData, -1, 0, SPEECH_POS_TOP, GossipSpeechSpawnTimer, GossipSpeechStayTimer);
-						break;
-					case 2:
-						PickAndSpawnTopicGossipChao(pChao, pGossipChaoData, SPEECH_POS_TOP);
-						break;
-					}
-					
-					bhv.Mode++;
+				if(std::find(v.begin(), v.end(), pParam) == v.end()) {
+					AddSubject(a, pParam);
 				}
 			}
-
-			if (!bhv.Timer)
-			{
-				AL_FaceChangeEye(pChao, ChaoEyes_Normal);
-
-				// AL_FaceReturnDefaultMouth
-				AL_FaceChangeMouth(pChao, GET_CHAOWK(pChao)->Face.MouthDefaultNum);
-				return 1;
-			}
-
-			ALS_GossipFace(data);
-			break;
+		}
 	}
 
-	return 0;
-}
+public:
+	GossipTopic PickRandomTopic(size_t actorIndex) {
+		auto& subjectsList = m_subjects[actorIndex];
+		const size_t subjectIndex = size_t(njRandom() * (float(subjectsList.size()) - 0.001f));
+		CHAO_PARAM_GC* pParam = subjectsList[subjectIndex];
 
-static int ALS_GossipIdle(SOCIAL_ACTOR* data) {
-	task* pChao = data->chaoPointer;
-	auto& bhv = data->bhvStatus;
+		auto& itemsList = m_topicMap[pParam];
+		const size_t index = size_t(njRandom() * (float(itemsList.size()) - 0.001f));
 
-	switch (bhv.Mode) {
-	case 0:
-		if (GET_CHAOWK(pChao)->MotionCtrl.curr_num != data->parameter1 + 405)
-			AL_SetMotionLinkStep(pChao, data->parameter1 + 405, 0x30);
-		bhv.Mode++;
-		break;
-	case 1:
-		bhv.SubTimer++;
-		if ((bhv.SubTimer % 90) == 0) {
-			float randval = njRandom();
-			if (randval < 0.33f) {
-				AL_FaceChangeEye(pChao, ChaoEyes_Normal);
-			}
-			else if (randval < 0.66f) {
-				AL_FaceChangeEye(pChao, ChaoEyes_Mean);
-			}
-			else {
-				AL_FaceChangeEye(pChao, ChaoEyes_Tiny);
-			}
+		const GossipTopic topic = {
+			.pSubject = pParam,
+			.Item = itemsList[index]
+		};
 
-			if (njRandom() < 0.5) {
-				AL_FaceChangeMouth(pChao, ChaoMouth_ClosedSmile);
-			}
-			else {
-				AL_FaceChangeMouth(pChao, ChaoMouth_Open);
+		itemsList.erase(itemsList.begin() + index);
+
+		if (itemsList.empty()) {
+			subjectsList.erase(subjectsList.begin() + subjectIndex);
+
+			const size_t otherActor = (actorIndex == ACTOR1) ? ACTOR2 : ACTOR1;
+			auto& otherSubjectsList = m_subjects[otherActor];
+			const auto result = std::find(otherSubjectsList.begin(), otherSubjectsList.end(), pParam);
+			if (result != otherSubjectsList.end()) {
+				otherSubjectsList.erase(result);
 			}
 		}
 
-		break;
+		return topic;
 	}
 
-	return 0;
-}
+	const bool HasTopicsLeft(size_t actorIndex) const {
+		return !m_subjects[actorIndex].empty();
+	}
 
-static void ALS_GossipSetup(task* pChao1, task* pChao2) {
-	task* social = Social_Create(ALS_GossipIdle);
+	const size_t GetTotalTopics() const {
+		size_t c = 0;
 
-	ALW_CommunicationOff(pChao1);
+		for(const auto& pair : m_topicMap) {
+			c += pair.second.size();	
+		}
 
-	//set up "actors"
-	Social_SetActor(social, SOCIAL_CHAO1, pChao1);
-	Social_SetActor(social, SOCIAL_CHAO2, pChao2);
+		return c;
+	}
 
-	Social_SetParameter(social, SOCIAL_CHAO1, 4 + ((njRandom() < 0.5) ? 2 : 0));
-	Social_SetParameter(social, SOCIAL_CHAO2, 0 + ((njRandom() < 0.5) ? 2 : 0));
+	GossipTopicGenerator(task* pChao1, task* pChao2) {
+		CreateParentMap();
 
-	const int behaviorCount = 3 + int(njRandom() * 3.0f);
+		FindKnownSubjects(pChao1, pChao2, ACTOR1);
+		FindKnownSubjects(pChao2, pChao1, ACTOR2);
+		FindLocalSubjects(pChao1, pChao2);
+	}
+};
 
-	bool flipped = false;
-	for (int i = 0; i < behaviorCount; i++) {
-		if (njRandom() < 0.5f)
-			flipped = !flipped;
+struct GossipUserData {
+	GossipTopic Topics[GossipMaxTopics];
+	size_t TopicActor[GossipMaxTopics];
+	size_t CurrTopicIndex;
+	size_t TopicCount;
+};
 
-		Social_QueueBehavior(social, !flipped ? SOCIAL_CHAO1 : SOCIAL_CHAO2, ALS_Gossip);
+static void ALS_GossipFace(task* tp) {
+	AL_BEHAVIOR* bhv = &GET_CHAOWK(tp)->Behavior;
+
+	bhv->SubTimer++;
+
+	if (!(bhv->SubTimer % 100)) {
+		float randval = njRandom();
+		if (randval < 0.33f) {
+			AL_FaceChangeEye(tp, ChaoEyes_Normal);
+		}
+		else if (randval < 0.66f) {
+			AL_FaceChangeEye(tp, ChaoEyes_Mean);
+		}
+		else {
+			AL_FaceChangeEye(tp, ChaoEyes_Tiny);
+		}
+	}
+
+	if (bhv->SubTimer % 120 == 0) {
+		// random gossip sound in range of all gossip sounds
+		SE_CallV2(0x604B + njRandom() * (1 + 0x4F - 0x4B - 0.001f), 0, 0, 110, &tp->twp->pos);
+	}
+
+	if (bhv->SubTimer % 30 == 0) {
+		AL_FaceSetMouth(tp, ChaoMouth_Open, 15);
 	}
 }
 
-static int ALBHV_StartGossip(task* tp) {
-	ALS_GossipSetup(tp, ALW_GetLockOnTask(tp));
+static void ALS_GossipIdleFace(task* tp) {
+	AL_BEHAVIOR* bhv = &GET_CHAOWK(tp)->Behavior;
+
+	if (!(++bhv->SubTimer % 90)) {
+		float randval = njRandom();
+		if (randval < 0.33f) {
+			AL_FaceChangeEye(tp, ChaoEyes_Normal);
+		}
+		else if (randval < 0.66f) {
+			AL_FaceChangeEye(tp, ChaoEyes_Mean);
+		}
+		else {
+			AL_FaceChangeEye(tp, ChaoEyes_Tiny);
+		}
+
+		if (njRandom() < 0.5) {
+			AL_FaceChangeMouth(tp, ChaoMouth_ClosedSmile);
+		}
+		else {
+			AL_FaceChangeMouth(tp, ChaoMouth_Open);
+		}
+	}
+}
+
+static int ALS_Gossip(task* tp) {
+	enum {
+		MD_GOSSIP_INIT,
+		MD_GOSSIP_SETUP,
+		MD_GOSSIP_SPEECH,
+		MD_GOSSIP_WAIT,
+		MD_GOSSIP_IDLE_SETUP,
+		MD_GOSSIP_IDLE_WAIT,
+	};
+
+	AL_BEHAVIOR* bhv = &GET_CHAOWK(tp)->Behavior;
+	task* pSocialTask = GET_CHAOWK_CWE(tp)->pSocialTask;
+	auto& userData = Social_GetCurrAction(pSocialTask).GetUserData<GossipUserData>();
+	const size_t actorIndex = Social_ChaoGetActorIndex(tp);
+	task* pOtherChao = Social_ChaoGetOther(tp, OTHER0);
+
+	switch (bhv->Mode) {
+		case MD_GOSSIP_INIT:
+			if (userData.TopicActor[userData.CurrTopicIndex] == actorIndex) {
+				bhv->Mode = MD_GOSSIP_SETUP;
+			}
+			else {
+				bhv->Mode = MD_GOSSIP_IDLE_SETUP;
+			}
+
+			break;
+
+		case MD_GOSSIP_SETUP:
+			switch (actorIndex) {
+				case ACTOR1:
+					if (njRandom() < 0.5f) {
+						AL_SetMotionLinkStep(tp, ALM_HISOHISO_L_LOOP, 0x30);
+					}
+					else {
+						AL_SetMotionLinkStep(tp, ALM_MOGOMOGO_L_LOOP, 0x30);
+					}
+					break;
+
+				case ACTOR2:
+					if (njRandom() < 0.5f) {
+						AL_SetMotionLinkStep(tp, ALM_HISOHISO_R_LOOP, 0x30);
+					}
+					else {
+						AL_SetMotionLinkStep(tp, ALM_MOGOMOGO_R_LOOP, 0x30);
+					}
+					break;
+			}
+
+			bhv->Timer = int((1 + njRandom() * 2.5f) * 60.f);
+			bhv->SubTimer = 0;
+
+			bhv->Mode = MD_GOSSIP_SPEECH;
+			bhv->SubMode = 0;
+			[[fallthrough]];
+		case MD_GOSSIP_SPEECH:
+			if (!--bhv->Timer) {
+				const auto& topic = userData.Topics[userData.CurrTopicIndex];
+
+				// first talk about the subject in submode 0
+				// then the item in submode 1
+				switch (bhv->SubMode) {
+					case 0:
+						AL_SpeechBubbleCreate(tp, SPEECH_BUBBLE_CHAO, 0, topic.pSubject, SPEECH_POS_TOP, GossipSpeechSpawnTimer, GossipSpeechStayTimer);
+
+						if (njRandom() < 0.25f) {
+							AL_IconSet(pOtherChao, 3, GossipTotalTimer / 2);
+						}
+
+						bhv->SubMode++;
+						bhv->Timer = GossipTotalTimer + int((1 + njRandom() * 2.5f) * 60.f);
+						break;
+
+					case 1:
+						AL_SpeechBubbleCreate(tp, topic.Item.Type, topic.Item.Kind, topic.Item.pSaveInfo, SPEECH_POS_TOP, GossipSpeechSpawnTimer, GossipSpeechStayTimer);
+
+						if (njRandom() < 0.25f) {
+							AL_IconSet(pOtherChao, 1, GossipTotalTimer / 2);
+						}
+
+						bhv->Mode = MD_GOSSIP_WAIT;
+						bhv->Timer = GossipTotalTimer + int((2 + njRandom() * 1.5f) * 60.f);
+						break;
+				}
+			}
+			break;
+
+		case MD_GOSSIP_WAIT:
+			if (!--bhv->Timer) {
+				userData.CurrTopicIndex++;
+
+				if (userData.CurrTopicIndex >= userData.TopicCount) {
+					return BHV_RET_FINISH;
+				}
+
+				bhv->Mode = MD_GOSSIP_INIT;
+			}
+			break;
+
+		case MD_GOSSIP_IDLE_SETUP:
+			switch (actorIndex) {
+				case ACTOR1:
+					if (njRandom() < 0.5f) {
+						AL_SetMotionLinkStep(tp, ALM_HISOHISO_L_CHIRA, 0x30);
+					}
+					else {
+						AL_SetMotionLinkStep(tp, ALM_MOGOMOGO_L_CHIRA, 0x30);
+					}
+					break;
+
+				case ACTOR2:
+					if (njRandom() < 0.5f) {
+						AL_SetMotionLinkStep(tp, ALM_HISOHISO_R_CHIRA, 0x30);
+					}
+					else {
+						AL_SetMotionLinkStep(tp, ALM_MOGOMOGO_R_CHIRA, 0x30);
+					}
+					break;
+			}
+
+			AL_FaceChangeEye(tp, ChaoEyes_Normal);
+
+			// AL_FaceReturnDefaultMouth
+			AL_FaceChangeMouth(tp, GET_CHAOWK(tp)->Face.MouthDefaultNum);
+
+			bhv->Mode = MD_GOSSIP_IDLE_WAIT;
+			bhv->SubTimer = 0;
+			[[fallthrough]];
+		case MD_GOSSIP_IDLE_WAIT:
+			if (userData.CurrTopicIndex >= userData.TopicCount) {
+				return BHV_RET_FINISH;
+			}
+
+			if (userData.TopicActor[userData.CurrTopicIndex] == actorIndex) {
+				bhv->Mode = MD_GOSSIP_SETUP;
+			}
+			break;
+	}
+
+	switch (bhv->Mode) {
+		case MD_GOSSIP_SPEECH:
+		case MD_GOSSIP_WAIT:
+			ALS_GossipFace(tp);
+			break;
+
+		case MD_GOSSIP_IDLE_WAIT:
+			ALS_GossipIdleFace(tp);
+			break;
+	}
 
 	return BHV_RET_CONTINUE;
 }
 
-static void GreetTest(task* pChao1, task* pChao2) {
-	AL_SetBehavior(pChao2, ALBHV_WaitForSocialToArrive);
-	AL_SetNextBehavior(pChao2, ALBHV_SocialCheck<ALBHV_HandShake>);
-	AL_SetNextBehavior(pChao2, ALBHV_SocialCheck<ALBHV_LockUp>);
+bool ALS_GossipSetup(task* pSocialTask) {
+	GossipTopicGenerator topicGenerator = {
+		Social_GetActorTask(pSocialTask, ACTOR1),
+		Social_GetActorTask(pSocialTask, ACTOR2)
+	};
 
-	AL_SetBehavior(pChao1, ALBHV_GoToSocial);                 //go to selected chao and turn to it
-	AL_SetNextBehavior(pChao1, ALBHV_SocialCheck<ALBHV_HandShake>);              //shake hands
-}
-
-void ALBHV_Gossip(task* pChao1, task* pChao2) {
-	// stop if trying to gossip with self
-	if (pChao1 == pChao2) {
-		return;
+	if (topicGenerator.GetTotalTopics() < GossipMinTopics) {
+		return false;
 	}
 
-	ALW_LockOn(pChao1, pChao2);
-	ALW_LockOn(pChao2, pChao1);
-	ALW_CommunicationOn(pChao1, pChao2);
+	Action& action = Social_GetNewActionWithData<GossipUserData>(pSocialTask);
+	auto& userData = action.GetUserData<GossipUserData>();
 
-	GreetTest(pChao1, pChao2);
+	const size_t targetTopicCount = GossipMinTopics + size_t(njRandom() * float(GossipMaxTopics - GossipMinTopics + 1));
+	size_t t;
 
-	AL_SetNextBehavior(pChao1, ALBHV_GoNextToSocialNew);                 //go to selected chao and turn to it	
-	AL_SetNextBehavior(pChao1, ALBHV_StartGossip);               //init talking
+	for(t = 0; t < targetTopicCount; ++t) {
+		const bool topicsLeft[] = {
+			topicGenerator.HasTopicsLeft(ACTOR1),
+			topicGenerator.HasTopicsLeft(ACTOR2)
+		};
+		
+		if (!topicsLeft[ACTOR1] && !topicsLeft[ACTOR2]) {
+			break;
+		}
+		
+		size_t actorIndex;
+		if (topicsLeft[ACTOR1] && topicsLeft[ACTOR2]) {
+			actorIndex = (njRandom() < 0.5f) ? ACTOR1 : ACTOR2;
+		}
+		else if (topicsLeft[ACTOR1]) {
+			actorIndex = ACTOR1;
+		}
+		else {
+			actorIndex = ACTOR2;
+		}
 
-	AL_FixPosition(pChao1);
-	ALW_SendCommand(pChao1, ALW_CMD_GO);
-	ALW_SendCommand(pChao2, ALW_CMD_GO);
+		userData.Topics[t] = topicGenerator.PickRandomTopic(actorIndex);
+		userData.TopicActor[t] = actorIndex;
+	}
+
+	userData.TopicCount = t;
+
+	action.AddWait(ACTOR2, ALBHV_GoNextToSocialRight, ALBHV_SocialIdle);
+
+	action.Add(ACTOR1, ALS_Gossip);
+	action.Add(ACTOR2, ALS_Gossip);
+	
+	return true;
 }

@@ -9,7 +9,7 @@
 #include "chaofile.h"
 #include "al_emotion.h"
 #include <al_behavior/albhv.h>
-#include <al_behavior/alsbhv.h>
+#include <al_behavior/alsbhv_common.h>
 #include <al_daynight.h>
 #include <ChaoMain.h>
 #include <al_draw.h>
@@ -21,6 +21,7 @@
 #include <al_daynight_rain.h>
 #include <al_speechbubble.h>
 #include "al_chao_info.h"
+#include "al_behavior/al_social_intention.h"
 
 #include <data/more_faces.h>
 #include <libloaderapi.h>
@@ -507,18 +508,12 @@ static void ChaoInfoMenu() {
                     if (pOtherChao) {
                         ALW_LockOn(pChao, pOtherChao);
 
+                        if (ImGui::Button("NSocial")) {
+                            SocialTest(pChao, pOtherChao);
+                        }
+
                         if (ImGui::Button("Talk")) {
                             AL_SetBehavior(pChao, ALBHV_Talk);
-                        }
-                        if (ImGui::Button("Gossip")) {
-                            ALW_LockOn(pChao, pOtherChao);
-                            ALBHV_Gossip(pChao, pOtherChao);
-                        }
-                        if (ImGui::Button("Hold Hands")) {
-                            AL_SetBehavior(pChao, ALBHV_InitHoldHands);
-                        }
-                        if (ImGui::Button("Hug")) {
-                            AL_SetBehavior(pChao, ALBHV_InitHug);
                         }
                     }
                     ImGui::TreePop();
@@ -1232,7 +1227,7 @@ static void ImGuiMenu() {
                 if (renderedChao) {
                     renderedData = (CHAO_SAVE_INFO*)GET_CHAOWK(renderedChao)->pParamGC;
                 }
-                AL_SpeechBubbleCreate(pChao, renderedData, speechID, speechSubID, SPEECH_POS_TOP, 35, 120);
+                // AL_SpeechBubbleCreate(pChao, renderedData, speechID, speechSubID, SPEECH_POS_TOP, 35, 120);
             }
         }
         ImGui::End();
