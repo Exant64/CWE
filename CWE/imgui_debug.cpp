@@ -22,6 +22,7 @@
 #include <al_speechbubble.h>
 #include "al_chao_info.h"
 #include "al_behavior/al_social_intention.h"
+#include <al_guest.h>
 
 #include <data/more_faces.h>
 #include <libloaderapi.h>
@@ -30,12 +31,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#ifdef PATHFINDING
 #include "navigation/navsys.h"
 #include "navigation/navsys_generator.h"
 #include "navigation/navsys_internal.h"
-#endif
-#include <al_guest.h>
 
 static bool ShowParamMenu = false;
 static int ParamIndex = 0;
@@ -1117,7 +1115,6 @@ static void SoundsMenu() {
     }
 }
 
-#ifdef PATHFINDING
 static void NavSysMenu() {
     if(ShowNavSysMenu && ImGui::Begin("NavSys", &ShowNavSysMenu)) {
         if(ImGui::BeginTabBar("NavSysTabs")) {
@@ -1138,7 +1135,6 @@ static void NavSysMenu() {
         ImGui::End();
     }
 }
-#endif
 
 static void GardenInfoMenu() {
     if(ShowGardenInfo && ImGui::Begin("Garden Info", &ShowGardenInfo)) {
@@ -1202,9 +1198,8 @@ static void ImGuiMenu() {
         MarketMenu();
         SoundsMenu();
         MoreFacesMenu();
-#ifdef PATHFINDING
         NavSysMenu();
-#endif
+        
         Guest_Debug(ShowGuestMenu);
 
         ImGui::EndMainMenuBar();

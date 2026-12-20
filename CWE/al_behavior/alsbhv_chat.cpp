@@ -9,9 +9,7 @@
 #include "playsound.h"
 #include <random>
 
-#ifdef PATHFINDING
 #include "al_behavior/albhv_navigation.h"
-#endif
 
 #define OTHERCHAO social, !flipped ? SOCIAL_CHAO2 : SOCIAL_CHAO1
 #define MAINCHAO  social, !flipped ? SOCIAL_CHAO1 : SOCIAL_CHAO2
@@ -694,11 +692,9 @@ int ALBHV_Talk(task* a1)
 		AL_SetBehavior(a1, ALBHV_GoToLockOn);
 	}
 	else {
-#ifdef PATHFINDING
 		AL_SetBehavior(a1, (BHV_FUNC)ALBHV_SetNaviTarget<NAVIGATION_TYPE::LOCKON>);
 		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_CheckNavigate);
 		AL_SetNextBehavior(a1, (BHV_FUNC)ALBHV_Navigation);
-#endif
 	}
 
 	// AL_SetNextBehavior(a1, ALBHV_HandShake);              //shake hands

@@ -135,11 +135,9 @@ void ALS_GreetSetup(task* tp) {
 		action.Add(ACTOR1, ALBHV_GoToSocial);
 	}
 	else {
-#ifdef PATHFINDING
 		action.Add(ACTOR1, ALBHV_SetNaviTarget<NAVIGATION_TYPE::SOCIAL>);
 		action.Add(ACTOR1, ALBHV_CheckNavigate);
 		action.Add(ACTOR1, ALBHV_Navigation);
-#endif
 	}
 
 	action.Join(ACTOR2, ACTOR1, ALBHV_WaitForSocialToArrive);

@@ -16,9 +16,7 @@
 #include <al_hold.h>
 #include <asmutil.h>
 
-#ifdef PATHFINDING
 #include <al_behavior/albhv_navigation.h>
-#endif
 
 extern void ALBHV_Life_Init();
 

@@ -9,9 +9,7 @@
 #include <al_landmark.h>
 #include <ChaoMain.h>
 
-#ifdef PATHFINDING
 #include "albhv_navigation.h"
-#endif
 
 DataPointer(task*, pRadicaseTask, 0x01AED2E0);
 DataPointer(task*, pTVTask, 0x1AED288);
@@ -61,11 +59,9 @@ int ALBHV_GoToTV(task* tp) {
         	AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_GoToLockOn_p>);
 		}
 		else {
-#ifdef PATHFINDING
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_SetNaviTarget<NAVIGATION_TYPE::LOCKON>>);
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_CheckNavigate>);
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_Navigation>);
-#endif
 		}
 
         AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_Touch_p>);
@@ -94,11 +90,9 @@ int ALBHV_GoToRadicase(task* tp) {
         	AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_GoToLockOn_p>);
 		}
 		else {
-#ifdef PATHFINDING
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_SetNaviTarget<NAVIGATION_TYPE::LOCKON>>);
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_CheckNavigate>);
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_Navigation>);
-#endif
 		}
 
 		AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_Touch_p>);
@@ -127,11 +121,9 @@ int ALBHV_GoToHorse(task* tp) {
         	AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_GoToAim_p>);
 		}
 		else {
-#ifdef PATHFINDING
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_SetNaviTarget<NAVIGATION_TYPE::AIM>>);
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_CheckNavigate>);
 			AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_Navigation>);
-#endif
 		}
 
         AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_TurnToAim_p>);

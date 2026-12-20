@@ -14,10 +14,6 @@
 #include "albhv.h"
 #include <al_landmark.h>
 
-#ifdef PATHFINDING
-#include "al_behavior/albhv_navigation.h"
-#endif
-
 static int ALBHV_HoldHandsR(task* tp) {
 	chaowk* work = GET_CHAOWK(tp);
 	AL_BEHAVIOR* bhv = &work->Behavior;

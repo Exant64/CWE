@@ -10,9 +10,7 @@
 #include <al_landmark.h>
 #include "albhv_swim.h"
 
-#ifdef PATHFINDING
 #include "albhv_navigation.h"
-#endif
 
 signed int __cdecl ALBHV_GoToWaterWithBoat(task* a1)
 {
@@ -158,11 +156,9 @@ int ALBHV_GoToBoat(task* tp) {
 		AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_GoToLockOn_p>);
 	}
 	else {
-#ifdef PATHFINDING
 		AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_SetNaviTarget<NAVIGATION_TYPE::LOCKON>>);
 		AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_CheckNavigate>);
 		AL_SetNextBehavior(tp, (BHV_FUNC)ALBHV_ToyMoveCheck<ALBHV_Navigation>);
-#endif
 	}
 
 	AL_SetNextBehavior(tp, ALBHV_PickUpLockOn);

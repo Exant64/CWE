@@ -15,7 +15,6 @@
 #include "alo_obakehead.h"
 #include "alo_fruit.h"
 
-#include "al_behavior/alsbhv.h"
 #include "alo_boat.h"
 
 #include "al_behavior/albhv.h"
@@ -115,10 +114,8 @@
 #include "alo_coffin.h"
 #include "rendertarget.h"
 
-#ifdef PATHFINDING
 #include "navigation/navsys.h"
 #include "navigation/navsys_log.h"
-#endif
 
 const char* PathToModFolder = "";
 
@@ -210,9 +207,7 @@ extern "C"
 				GrayscalifyCurrentLandtable();
 			}
 
-#ifdef PATHFINDING
 			NavSysCreate();
-#endif
 
 			AL_CreateDayNightCycle();
 		}
@@ -350,9 +345,7 @@ extern "C"
 	}
 	
 	__declspec(dllexport) void OnExit() {
-#ifdef PATHFINDING
 		NavSysLogExit();
-#endif
 	}
 
 	__declspec(dllexport) void Init(const char* path, const HelperFunctions& helperFunctions, uint32_t modIndex) {
@@ -443,15 +436,9 @@ extern "C"
 		gConfigVal.StageAnimalMinCount = config->getInt("Chao World Extended", "StageAnimalMinCount", 1);
 		gConfigVal.StageAnimalMaxCount = config->getInt("Chao World Extended", "StageAnimalMaxCount", 4);
 
-#ifdef PATHFINDING
-		gConfigVal.PathfindingEnabled = config->getBool("Pathfinding", "Pathfinding", false);
-		gConfigVal.PathfindingVanilla = config->getBool("Pathfinding", "Vanilla", false);
+		gConfigVal.PathfindingEnabled = config->getBool("Pathfinding", "Pathfinding", true);
+		gConfigVal.PathfindingVanilla = config->getBool("Pathfinding", "Vanilla", true);
 		gConfigVal.PathfindingLog = config->getBool("Pathfinding", "Log", false);
-#else
-		gConfigVal.PathfindingEnabled = false;
-		gConfigVal.PathfindingVanilla = true;
-		gConfigVal.PathfindingLog = false;
-#endif
 
 		// Hard
 		gConfigVal.ChaoAttention = config->getBool("Hard", "HardChaoAttention", false);
@@ -611,9 +598,7 @@ extern "C"
 			CWE_GuestInit();
 		}
 
-#ifdef PATHFINDING
 		NavSysInit(path);
-#endif
 
 		HDTexture_Init(path, config);
 
