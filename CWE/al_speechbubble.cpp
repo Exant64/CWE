@@ -27,7 +27,11 @@ enum {
 struct speechwk {
 	Uint32 flags;
 	Uint8 mode;
+
 	task* pChao;
+	NJS_POINT3 ChaoCenter;
+	float ChaoRadius;
+
 	float scl;
 	Uint32 entryType;
 	Uint32 entryID;
@@ -216,14 +220,28 @@ static NJS_CNK_MODEL* FindFirstModel(NJS_CNK_OBJECT* obj) {
 	return NULL;
 }
 
-static void AL_SpeechBubble_RenderChao(task* pChao) {
+static void AL_SpeechBubble_CalculateChaoBounds(task* pChao, NJS_POINT3& center, float& radius) {
+	radius = CalcMaxRadiusMesh(
+		(NJS_CNK_OBJECT*)GET_CHAOWK(pChao)->Shape.CurrObjectList[AL_PART_HEAD], 
+		center
+	);
+}
+
+static void AL_SpeechBubble_RenderChao(task* tp) {
+	auto work = GET_SPEECHWK(tp);
+	task* pChao = work->pChao;
+
 	njPushMatrixEx();
 	njUnitMatrix(0);
 	DoLighting(10);
 
 	LoadNewShaders();
 	OrthoDrawBegin();
-	OrthoScreenTranslate(320, 240 + 50, 7.5f);
+	OrthoScreenTranslate(
+		320 - work->ChaoCenter.x,
+		240 - work->ChaoCenter.y,
+		20.f / work->ChaoRadius
+	);
 	OnlyDrawHeadChao(pChao);
 	OrthoDrawEnd();
 	CancelNewShaders();
@@ -296,7 +314,6 @@ static NJS_POINT3 AL_SpeechBubble_GetPosition(task* pChao, eSpeechPos position) 
 	
 	viewPosition.y += 1.5f;
 
-
 	return viewPosition;
 }
 
@@ -314,7 +331,7 @@ static void AL_SpeechBubbleDisplayRenderTarget(task *tp) {
 
 	StartRenderTarget();
 	if (work->pChao) {
-		AL_SpeechBubble_RenderChao(work->pChao);
+		AL_SpeechBubble_RenderChao(tp);
 	}
 	else {
 		AL_SpeechBubble_RenderItem(entries_new[work->entryType], work->entryID);
@@ -423,6 +440,7 @@ task* AL_SpeechBubbleCreate(task* pChao, Uint32 type, Uint32 kind, void* pSaveIn
 
 	if (type == SPEECH_BUBBLE_CHAO && pSaveInfo) {
 		work->pChao = AL_SpeechBubble_CreateMockChao((CHAO_SAVE_INFO*)pSaveInfo);
+		AL_SpeechBubble_CalculateChaoBounds(work->pChao, work->ChaoCenter, work->ChaoRadius);
 	}
 
 	CreateTween(obj, EASE_IN, INTERP_EXPO, &work->scl, 1.35f, spawnTimer, [](task* pParent) {

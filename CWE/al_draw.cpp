@@ -310,7 +310,6 @@ void AL_SetRareMaterial(task* tp, NJS_CNK_MODEL* pModel)
 	);
 }
 
-static NJS_MATRIX OnlyDrawHeadMatrix;
 static bool OnlyDrawHead = false;
 
 static NJS_MATRIX StartViewMatrix;
@@ -322,7 +321,7 @@ static void AL_DrawGetChaoNodeMatricesSub(task* tp, AL_OBJECT* pObject) {
 	AL_SetMotionMatrix(pObject);
 
 	if (OnlyDrawHead && DrawMatrixNodeCount == 14) {
-		memcpy(_nj_current_matrix_ptr_, &DrawMatrices[0], sizeof(DrawMatrices[0]));
+		njUnitMatrix(NULL);
 	}
 
 	memcpy(&DrawMatrices[DrawMatrixNodeCount], _nj_current_matrix_ptr_, sizeof(DrawMatrices[DrawMatrixNodeCount]));
@@ -1112,8 +1111,6 @@ void OnlyDrawHeadChao(task* tp) {
 	njSetTexture(&AL_BODY);
 	AL_InitCalcMotionMatrix(tp);
 	alpalSetBank(tp, tp->twp->id);
-
-	memcpy(&OnlyDrawHeadMatrix, _nj_current_matrix_ptr_, sizeof(OnlyDrawHeadMatrix));
 
 	DrawChao(tp, GET_CHAOWK(tp)->Shape.pObject);
 	OnlyDrawHead = false;
