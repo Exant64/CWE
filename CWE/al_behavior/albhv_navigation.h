@@ -31,6 +31,21 @@ int ALBHV_SetNaviTarget(task* tp) {
     return BHV_RET_FINISH;
 }
 
+enum {
+    MD_NAV_START,
+    MD_NAV_WALK_START,
+    MD_NAV_WALK,
+    MD_NAV_JUMP_TO_POND_START,
+    MD_NAV_JUMP_TO_POND,
+    MD_NAV_SWIM_START,
+    MD_NAV_SWIM,
+    MD_NAV_CLIMB_START,
+    MD_NAV_CLIMB_1,
+    MD_NAV_CLIMB_2
+};
+
 int ALBHV_CheckNavigate(task* tp);
+int NavigationControl(task* tp);
 int ALBHV_Navigation(task* tp);
+
 void CreatePathAtPos(size_t chaoID, NJS_POINT3& endPos);

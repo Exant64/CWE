@@ -82,20 +82,7 @@ static void TurnToNaviAim2(task* tp, int adjust) {
     work->ang.y = AdjustAngle(work->ang.y, move->AimAng.y, adjust);
 }
 
-int ALBHV_Navigation(task* tp) {
-    enum {
-        MD_START,
-        MD_WALK_START,
-        MD_WALK,
-        MD_JUMP_TO_POND_START,
-        MD_JUMP_TO_POND,
-        MD_SWIM_START,
-        MD_SWIM,
-        MD_CLIMB_START,
-        MD_CLIMB_1,
-        MD_CLIMB_2
-    };
-
+int NavigationControl(task* tp) {
     auto work = GET_CHAOWK(tp);
     auto work_cwe = GET_CHAOWK_CWE(tp);
     AL_BEHAVIOR* bhv = &work->Behavior;
@@ -105,29 +92,20 @@ int ALBHV_Navigation(task* tp) {
     work->Behavior.Flag |= 1;
 
     switch(bhv->Mode) {
-        case MD_START:
+        case MD_NAV_START:
             // always start with walking, since they won't start navigation from water
-            bhv->Mode = MD_WALK_START;
+            bhv->Mode = MD_NAV_WALK_START;
             bhv->SubMode = 0;
             work_cwe->NaviAimPos = work_cwe->pNaviPoints[bhv->SubMode];
-            [[fallthrough]];
-        case MD_WALK_START:
-            if(AL_ParameterGetSkill(tp, SKILL_RUN) < GET_GLOBAL()->SkillWalk) {
-                AL_SetMotionLink(tp, ALM_HAIHAI);
-            }
-            else {
-                // intentionally left out the rest of the run anims
-                // we don't want the chao to go too fast based on skill
-                // but the actual fast running anims will look off with the walking speeds
-                AL_SetMotionLink(tp, ALM_ARUKU);
-            }
-
-			bhv->Mode = MD_WALK;
             break;
 
-        case MD_WALK: {
+        case MD_NAV_WALK_START:
+			bhv->Mode = MD_NAV_WALK;
+            break;
+
+        case MD_NAV_WALK: {
             if(work->pos.y + 2 < move->WaterY) {
-                bhv->Mode = MD_SWIM_START;
+                bhv->Mode = MD_NAV_SWIM_START;
                 break;
             }
 
@@ -147,45 +125,36 @@ int ALBHV_Navigation(task* tp) {
 
                 if(dot < 0.7f) {
                     move->Velo.y += 0.55f;
-                    bhv->Mode = MD_JUMP_TO_POND_START;
+                    bhv->Mode = MD_NAV_JUMP_TO_POND_START;
                 }
             }
             break;
         }
 
-        case MD_JUMP_TO_POND_START: {
+        case MD_NAV_JUMP_TO_POND_START: {
             Angle ang = work->ang.y;
 
             move->Velo.x = njSin(ang) * 0.4f;
             move->Velo.y = 0.35f;
             move->Velo.z = njCos(ang) * 0.4f;
 
-            bhv->Mode = MD_JUMP_TO_POND;
+            bhv->Mode = MD_NAV_JUMP_TO_POND;
             break;
         }
 
-        case MD_JUMP_TO_POND:
+        case MD_NAV_JUMP_TO_POND:
             move->Acc.y = move->Gravity * -0.45f;
             if (move->Flag & 0x400) {
-                bhv->Mode = MD_WALK_START;
+                bhv->Mode = MD_NAV_WALK_START;
             }
             break;
 
-        case MD_SWIM_START: {
-            if(AL_ParameterGetSkill(tp, SKILL_SWIM) < GET_GLOBAL()->SkillSwimCrawl) {
-                AL_SetMotionLink(tp, ALM_BATAASHI_B);
-            }
-            else {
-                AL_SetMotionLink(tp, ALM_CRAWL);
-            }
-
-            AL_SE_CallV2(TONE(1, 0x20), 0, 0, 0, &GET_CHAOWK(tp)->pos);
-
-            bhv->Mode = MD_SWIM;
+        case MD_NAV_SWIM_START: {
+            bhv->Mode = MD_NAV_SWIM;
             break;
         }
 
-        case MD_SWIM: {
+        case MD_NAV_SWIM: {
             // AL_CheckWater logic, but with flag logic removed, we can do that right here cleaner
             if(work->pos.y + 2 < move->WaterY) {
                 if(move->Velo.y < 0) {
@@ -193,7 +162,7 @@ int ALBHV_Navigation(task* tp) {
                 }
             }
             else if (move->Flag & 0x400) {
-                bhv->Mode = MD_WALK_START;
+                bhv->Mode = MD_NAV_WALK_START;
             }
 
             // swimcontrol code from match decomp
@@ -218,15 +187,12 @@ int ALBHV_Navigation(task* tp) {
             break;
         }
 
-        case MD_CLIMB_START:
-            AL_SetMotionLink(tp, ALM_NOBORU);
-
+        case MD_NAV_CLIMB_START:
             move->Velo = {}; // MOV_ClearVelo(tp);
-
-            bhv->Mode = MD_CLIMB_1;
+            bhv->Mode = MD_NAV_CLIMB_1;
             break;
 
-        case MD_CLIMB_1:
+        case MD_NAV_CLIMB_1:
             if(move->Flag & 0x4800) {
                 Angle ang = njArcTan2(move->FrontWall.vx, move->FrontWall.vz);
                 work->ang.y = AdjustAngle(work->ang.y, ang + NJM_DEG_ANG(180), 0x800);
@@ -242,13 +208,13 @@ int ALBHV_Navigation(task* tp) {
             }
             break;
 
-        case MD_CLIMB_2:
+        case MD_NAV_CLIMB_2:
             bhv->Timer++;
             if(bhv->Timer > 3 && (move->Flag & 0x400)) {
                 const NJS_VECTOR up = {0, 1, 0};
         
                 if(njInnerProduct(&move->Shadow.hit[XYZS_ASS_YL].normal, &up) > 0.7f) {
-                    bhv->Mode = MD_WALK_START;
+                    bhv->Mode = MD_NAV_WALK_START;
                 }
             }
             else if(move->Flag & 0x4800) {
@@ -256,14 +222,14 @@ int ALBHV_Navigation(task* tp) {
             }
 
             if(bhv->Timer > 30 || (GET_CHAOWK(tp)->pos.y - work->ClimbFirstPos) > 2.5f) {
-                bhv->Mode = MD_WALK_START;
+                bhv->Mode = MD_NAV_WALK_START;
             }
             break;
     }
 
     switch (bhv->Mode) {
-        case MD_CLIMB_1:
-        case MD_CLIMB_2: {
+        case MD_NAV_CLIMB_1:
+        case MD_NAV_CLIMB_2: {
             const Angle ang = work->ang.y;
 
             work->pos.x += 0.1f * njSin(ang);
@@ -273,12 +239,12 @@ int ALBHV_Navigation(task* tp) {
             move->Acc.y = -move->Gravity;
         } break;
 
-        case MD_WALK:
-        case MD_SWIM:
+        case MD_NAV_WALK:
+        case MD_NAV_SWIM:
             // attempt at code for climbing out
             if(move->Flag & 0x4000) {
                 bhv->Timer = 0;
-                bhv->Mode = MD_CLIMB_START;
+                bhv->Mode = MD_NAV_CLIMB_START;
             }
 
             const float dist = njDistanceP2P(&work->pos, &work_cwe->NaviAimPos);
@@ -294,6 +260,42 @@ int ALBHV_Navigation(task* tp) {
     }
 
     return BHV_RET_CONTINUE;
+}
+
+int ALBHV_Navigation(task* tp) {
+    AL_BEHAVIOR* bhv = &GET_CHAOWK(tp)->Behavior;
+
+    switch (bhv->Mode) {
+        case MD_NAV_WALK_START:
+            if(AL_ParameterGetSkill(tp, SKILL_RUN) < GET_GLOBAL()->SkillWalk) {
+                AL_SetMotionLink(tp, ALM_HAIHAI);
+            }
+            else {
+                // intentionally left out the rest of the run anims
+                // we don't want the chao to go too fast based on skill
+                // but the actual fast running anims will look off with the walking speeds
+                AL_SetMotionLink(tp, ALM_ARUKU);
+            }
+
+            break;
+
+        case MD_NAV_SWIM_START:
+            if(AL_ParameterGetSkill(tp, SKILL_SWIM) < GET_GLOBAL()->SkillSwimCrawl) {
+                AL_SetMotionLink(tp, ALM_BATAASHI_B);
+            }
+            else {
+                AL_SetMotionLink(tp, ALM_CRAWL);
+            }
+
+            AL_SE_CallV2(TONE(1, 0x20), 0, 0, 0, &GET_CHAOWK(tp)->pos);
+            break;
+
+        case MD_NAV_CLIMB_START:
+            AL_SetMotionLink(tp, ALM_NOBORU);
+            break;
+    }
+
+    return NavigationControl(tp);
 }
 
 void CreatePathAtPos(size_t chaoID, NJS_POINT3& endPos) {
