@@ -1,4 +1,4 @@
-#include "stdafx.h"
+#include "ninja.h"
 #include <Chao.h>
 #include <ninja_functions.h>
 #include <al_texlist.h>
@@ -7,7 +7,6 @@
 #include "BrightFix/brightfixapi.h"
 #include <usercall.h>
 #include <d3d9.h>
-#include "ChaoMain.h"
 #include <al_modelcontainer.h>
 #include <al_sandhole.h>
 #include <ui/al_tween.h>
@@ -25,19 +24,19 @@ enum {
 };
 
 struct speechwk {
-	Uint32 flags;
-	Uint8 mode;
+	Uint32 Flags;
+	Uint8 Mode;
 
 	task* pChao;
-	NJS_POINT3 ChaoCenter;
-	float ChaoRadius;
+	NJS_CNK_OBJECT* pCnkObj;
+	NJS_TEXLIST* pTexlist;
+	NJS_POINT3 Center;
+	float Radius;
 
-	float scl;
-	Uint32 entryType;
-	Uint32 entryID;
-	int spawnTimer;
-	int aliveTimer;
-	eSpeechPos position;
+	float Scale;
+	int SpawnTimer;
+	int AliveTimer;
+	eSpeechPos Position;
 };
 
 #define GET_SPEECHWK(tp) ((speechwk*)(tp->awp))
@@ -57,7 +56,7 @@ struct speech_bubble_entry_objtex_pair {
 };
 
 struct speech_bubble_entry {
-	Uint32 category;
+	Uint32 Category;
 
 	// if these are not specified, use ObjectRegistry (fruits, hats, accessories, etc)
 	NJS_CNK_OBJECT** pObjList; // optional
@@ -65,12 +64,27 @@ struct speech_bubble_entry {
 
 	speech_bubble_entry_objtex_pair* pPairs;
 
-	Uint32 flags;
-	float offsetY;
-	float scl;
-	NJS_POINT3 translate;
-	Angle3 rotation;
-	NJS_POINT3 scale;
+	Uint32 Flags;
+
+	NJS_CNK_OBJECT* GetObj(size_t kind) const {
+		if (Flags & SPEECH_BUBBLE_SKIP_PER_INDEX) kind *= 2;
+
+		if (pObjList) {
+			return pObjList[kind];
+		}
+		
+		return ObjectRegistry::Get(Category)->GetObj(kind);
+	}
+
+	NJS_TEXLIST* GetTexlist(size_t kind) const {
+		if (pTexlist) {
+			return pTexlist;
+		}
+		
+		if (Flags & SPEECH_BUBBLE_SKIP_PER_INDEX) kind *= 2;
+
+		return ObjectRegistry::Get(Category)->GetTex(kind);
+	}
 };
 
 static NJS_CNK_OBJECT DrumFix = {
@@ -97,17 +111,17 @@ static speech_bubble_entry_objtex_pair MusicObjListCWE[] = {
 };
 
 static speech_bubble_entry SpeechEntries[NB_SPEECH_ENTRY] = {
-	[SPEECH_BUBBLE_CHAO] = {-1,  NULL, NULL, NULL, 0, 0, 1},
-	[SPEECH_BUBBLE_FRUIT] = {ALW_CATEGORY_FRUIT, NULL, NULL, NULL, 0, 0, 1},
-	[SPEECH_BUBBLE_ACCESSORY] = {ALW_CATEGORY_ACCESSORY, NULL, NULL, NULL, 0, 0, 1},
-	[SPEECH_BUBBLE_MASK] = {ALW_CATEGORY_MASK, NULL, NULL, NULL, 0, 0, 1},
-	[SPEECH_BUBBLE_SPECIAL] = {ALW_CATEGORY_SPECIAL, NULL, NULL, NULL, 0, 0, 1},
-	[SPEECH_BUBBLE_MEDAL] = {-1, pLargeMedalObjectList, (NJS_TEXLIST*)0x1366AD4, NULL, 0, -75, 1.5f},
-	[SPEECH_BUBBLE_LTOY] = {-1, (NJS_CNK_OBJECT**)0x0136184C, &AL_TOY_TEXLIST, NULL, 0, 0, 0.85f},
-	[SPEECH_BUBBLE_STOY] = {-1, (NJS_CNK_OBJECT**)0x1361888, &AL_TOY_TEXLIST, NULL, SPEECH_BUBBLE_SKIP_PER_INDEX, 0, 0.85f},
-	[SPEECH_BUBBLE_MUSIC] = {-1, MusicObjList, &AL_TOY_TEXLIST, NULL, 0, -100, 3},
-	[SPEECH_BUBBLE_MUSIC_CWE] = {-1, NULL, NULL, MusicObjListCWE, 0, -100, 3},
-	[SPEECH_BUBBLE_COCOON] = {-1, (NJS_CNK_OBJECT**)GetDataDllProcAddr("MayuObjectList"), &AL_BODY, NULL, 0, 75, 1}
+	[SPEECH_BUBBLE_CHAO] = {0,  NULL, NULL, NULL, 0},
+	[SPEECH_BUBBLE_FRUIT] = {ALW_CATEGORY_FRUIT, NULL, NULL, NULL, 0},
+	[SPEECH_BUBBLE_ACCESSORY] = {ALW_CATEGORY_ACCESSORY, NULL, NULL, NULL, 0},
+	[SPEECH_BUBBLE_MASK] = {ALW_CATEGORY_MASK, NULL, NULL, NULL, 0},
+	[SPEECH_BUBBLE_SPECIAL] = {ALW_CATEGORY_SPECIAL, NULL, NULL, NULL, 0},
+	[SPEECH_BUBBLE_MEDAL] = {0, pLargeMedalObjectList, (NJS_TEXLIST*)0x1366AD4, NULL, 0},
+	[SPEECH_BUBBLE_LTOY] = {0, (NJS_CNK_OBJECT**)0x0136184C, &AL_TOY_TEXLIST, NULL, 0},
+	[SPEECH_BUBBLE_STOY] = {0, (NJS_CNK_OBJECT**)0x1361888, &AL_TOY_TEXLIST, NULL, SPEECH_BUBBLE_SKIP_PER_INDEX},
+	[SPEECH_BUBBLE_MUSIC] = {0, MusicObjList, &AL_TOY_TEXLIST, NULL, 0},
+	[SPEECH_BUBBLE_MUSIC_CWE] = {0, NULL, NULL, MusicObjListCWE, 0},
+	[SPEECH_BUBBLE_COCOON] = {0, (NJS_CNK_OBJECT**)GetDataDllProcAddr("MayuObjectList"), &AL_BODY, NULL, 0}
 };
 
 #pragma region Mock Chao
@@ -194,46 +208,26 @@ static void AL_SpeechBubble_RenderChao(task* tp) {
 	auto work = GET_SPEECHWK(tp);
 	task* pChao = work->pChao;
 
-	njPushMatrixEx();
-	njUnitMatrix(0);
-	DoLighting(10);
-
-	LoadNewShaders();
-	OrthoDrawBegin();
 	OrthoScreenTranslate(
-		320 - work->ChaoCenter.x,
-		240 - work->ChaoCenter.y,
-		20.f / work->ChaoRadius
+		320 - work->Center.x,
+		240 - work->Center.y,
+		20.f / work->Radius
 	);
-	OnlyDrawHeadChao(pChao);
-	OrthoDrawEnd();
-	CancelNewShaders();
 
-	njPopMatrixEx();
+	OnlyDrawHeadChao(pChao);
 }
 
-static void AL_SpeechBubble_RenderItem(speech_bubble_entry& entry, Uint32 entryID) {
-	if (entry.flags & SPEECH_BUBBLE_SKIP_PER_INDEX) entryID *= 2;
+static void AL_SpeechBubble_RenderItem(task* tp) {
+	auto work = GET_SPEECHWK(tp);
 
-	const auto& obj = entry.pObjList ? entry.pObjList[entryID] : ObjectRegistry::Get(entry.category)->GetObj(entryID);
-	const auto& texlist = entry.pTexlist ? entry.pTexlist : ObjectRegistry::Get(entry.category)->GetTex(entryID);
+	OrthoScreenTranslate(
+		320 - work->Center.x, 
+		240 - work->Center.y, 
+		8.f / work->Radius
+	);
 
-	NJS_POINT3 center;
-	const float rad = CalcMaxRadius(obj, center);
-
-	njPushMatrixEx();
-	njUnitMatrix(0);
-	DoLighting(10);
-	LoadNewShaders();
-	OrthoDrawBegin();
-	OrthoScreenTranslate(320 - center.x, 240 - center.y, 8.f / rad);
-
-	njSetTexture(texlist);
-	chCnkDrawObject(obj);
-
-	OrthoDrawEnd();
-	CancelNewShaders();
-	njPopMatrixEx();
+	njSetTexture(work->pTexlist);
+	chCnkDrawObject(work->pCnkObj);
 }
 
 // the 2D rendering function I use for the speechbox sets the rendering texture inside of it
@@ -285,12 +279,23 @@ static void AL_SpeechBubbleDisplayRenderTarget(task *tp) {
 	SetMaterial(1, 1, 1, 1);
 
 	StartRenderTarget();
+	
+	njPushUnitMatrix();
+
+	DoLighting(10);
+	LoadNewShaders();
+	OrthoDrawBegin();
+
 	if (work->pChao) {
 		AL_SpeechBubble_RenderChao(tp);
 	}
 	else {
-		AL_SpeechBubble_RenderItem(SpeechEntries[work->entryType], work->entryID);
+		AL_SpeechBubble_RenderItem(tp);
 	}
+
+	OrthoDrawEnd();
+	CancelNewShaders();
+	njPopMatrixEx();
 	StopRenderTarget();
 
 	SetMaterial(0, 0, 0, 0);
@@ -306,8 +311,8 @@ const static NJS_TEXTURE_VTX SpeechBubbleTex[4] = {
 
 static void AL_SpeechBubbleDisplayer(task* tp) {
 	auto work = GET_SPEECHWK(tp);
-	const float scl = work->scl;
-	NJS_POINT3 position = AL_SpeechBubble_GetPosition(tp->ptp, work->position);
+	const float scl = work->Scale;
+	NJS_POINT3 position = AL_SpeechBubble_GetPosition(tp->ptp, work->Position);
 
 	AL_SpeechBubbleDisplayRenderTarget(tp);
 
@@ -321,7 +326,7 @@ static void AL_SpeechBubbleDisplayer(task* tp) {
 
 	njPushMatrixEx();
 	float flip = 1;
-	if (work->position == SPEECH_POS_RIGHT) {
+	if (work->Position == SPEECH_POS_RIGHT) {
 		flip = -1;
 	}
 	njScale(NULL, flip * 1.1f, 1.1f, 1.1f);
@@ -338,7 +343,7 @@ static void AL_SpeechBubbleDisplayer(task* tp) {
 	njDrawTexture3DExSetData(SpeechBubbleTex, 4);
 	njPopMatrixEx();
 
-	if (work->flags & SPEECH_BUBBLE_FLAG_DISLIKE) {
+	if (work->Flags & SPEECH_BUBBLE_FLAG_DISLIKE) {
 		njTranslate(NULL, 0, 0.25f, 0);
 		njScale(NULL, 0.4f, 0.4f, 1);
 		njSetTextureNum(1);
@@ -351,12 +356,12 @@ static void AL_SpeechBubbleDisplayer(task* tp) {
 static void AL_SpeechBubbleExecutor(task* tp) {
 	auto work = GET_SPEECHWK(tp);
 
-	switch (work->mode) {
+	switch (work->Mode) {
 		case SPEECH_MD_TIMER:
-			if (--work->aliveTimer <= 0) {
-				CreateTween(tp, EASE_OUT, INTERP_EXPO, &work->scl, 0.0f, work->spawnTimer, DestroyTask);
+			if (--work->AliveTimer <= 0) {
+				CreateTween(tp, EASE_OUT, INTERP_EXPO, &work->Scale, 0.0f, work->SpawnTimer, DestroyTask);
 
-				work->mode = SPEECH_MD_DIE;
+				work->Mode = SPEECH_MD_DIE;
 			}
 			break;
 	}
@@ -371,7 +376,7 @@ static void AL_SpeechBubbleDestructor(task* tp) {
 
 void AL_SpeechBubbleSetFlags(task* tp, Uint32 flags) {
 	auto work = GET_SPEECHWK(tp);
-	work->flags = flags;
+	work->Flags = flags;
 }
 
 task* AL_SpeechBubbleCreate(task* pChao, Uint32 type, Uint32 kind, void* pSaveInfo, eSpeechPos position, Uint32 spawnTimer, Uint32 aliveTimer) {
@@ -383,23 +388,27 @@ task* AL_SpeechBubbleCreate(task* pChao, Uint32 type, Uint32 kind, void* pSaveIn
 	speechwk* work = ALLOC(speechwk);
 	obj->awp = (anywk*)work;
 
-	work->flags = 0;
-	work->mode = SPEECH_MD_SPAWN;
+	work->Flags = 0;
+	work->Mode = SPEECH_MD_SPAWN;
 	work->pChao = NULL;
-	work->scl = 0.f;
-	work->entryType = type;
-	work->entryID = kind;
-	work->position = position;
-	work->spawnTimer = spawnTimer;
-	work->aliveTimer = aliveTimer;
+	work->Scale = 0.f;
+	work->Position = position;
+	work->SpawnTimer = spawnTimer;
+	work->AliveTimer = aliveTimer;
 
 	if (type == SPEECH_BUBBLE_CHAO && pSaveInfo) {
 		work->pChao = AL_SpeechBubble_CreateMockChao((CHAO_SAVE_INFO*)pSaveInfo);
-		AL_SpeechBubble_CalculateChaoBounds(work->pChao, work->ChaoCenter, work->ChaoRadius);
+		AL_SpeechBubble_CalculateChaoBounds(work->pChao, work->Center, work->Radius);
+	}
+	else {
+		const auto& entry = SpeechEntries[type];
+		work->pCnkObj = entry.GetObj(kind);
+		work->pTexlist = entry.GetTexlist(kind);
+		work->Radius = CalcMaxRadius(work->pCnkObj, work->Center);
 	}
 
-	CreateTween(obj, EASE_IN, INTERP_EXPO, &work->scl, 1.35f, spawnTimer, [](task* pParent) {
-		GET_SPEECHWK(pParent)->mode = SPEECH_MD_TIMER;
+	CreateTween(obj, EASE_IN, INTERP_EXPO, &work->Scale, 1.35f, spawnTimer, [](task* pParent) {
+		GET_SPEECHWK(pParent)->Mode = SPEECH_MD_TIMER;
 	});
 
 	return obj;
