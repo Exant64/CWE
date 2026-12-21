@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "al_behavior/albhv.h"
 #include "al_draw.h"
 #include "..//Chao.h"
 #include "../al_social.h"
@@ -60,37 +61,10 @@ int ALBHV_Celebrate(task* a1)
 	switch (wk->Behavior.Mode)
 	{
 	case 0:
-		ALW_LockOn(a1, pBirthdayChao);
-		AL_SetMotionLink(a1, 100);
-
-		wk->Behavior.Timer = 0;
-		wk->Behavior.Mode++;		
-	case 1:
-		ALW_TurnToLockOn(a1, 384);
-		AL_ForwardAcc(a1, ChaoGlobal.WalkAcc * 0.8f);
-		v5 = ALW_CalcDistFromLockOn(a1);
-		if (v5 >= 0)
-		{
-			if (v5 < 8.0f)
-			{
-				wk->Behavior.Mode++;
-				wk->Behavior.Timer = 0;
-			}
-		}
-
-		//new cooldown
-		wk->Behavior.Timer++;
-		if (wk->Behavior.Timer > 25 * 60) {
-			return BHV_RET_FINISH;
-		}
-
-		break;
-		
-	case 2:
 		AL_SetMotionLink(a1, 468);
 		wk->Behavior.Mode++;
 		break;
-	case 3:
+	case 1:
 		ALW_TurnToLockOn(a1, 512);
 		wk->Behavior.Timer++;
 		if (wk->Behavior.Timer > 215)
@@ -99,15 +73,15 @@ int ALBHV_Celebrate(task* a1)
 			wk->Behavior.Mode++;
 		}
 		break;
-	case 4:
+	case 2:
 		NJS_VECTOR pos = GET_CHAOWK(a1)->pos;
 		pos.x += njSin(a1->twp->ang.y) * -2;
 		pos.z += njCos(a1->twp->ang.y) * -2;
 		task* slice = ALO_FruitCreate(CakeSliceID, &pos, 0, &vel, NULL);
 		ALW_LockOn(a1, slice);
 		//ALW_TurnToLockOn(a1, 3000);
-		AL_SetBehavior(a1, (BHV_FUNC)0x0056B6C0);
-		AL_SetNextBehavior(a1, (BHV_FUNC)0x5613C0);
+		AL_SetBehavior(a1, ALBHV_TurnToLockOn);
+		AL_SetNextBehavior(a1, ALBHV_PickUpLockOn);
 		AL_SetNextBehavior(a1, (BHV_FUNC)0x05607C0);
 		break;
 	}
