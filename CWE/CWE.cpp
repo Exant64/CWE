@@ -4,6 +4,7 @@
 #include "ninja_functions.h"
 #include "ChaoMain.h"
 #include "Chao.h"
+#include "al_draw.h"
 #include "al_parts.h"
 #include "al_animation.h"
 #include "AL_ModAPI.h"
@@ -634,6 +635,14 @@ extern "C"
 		//shiny jewel colors array
 		WriteData((int*)0x0055E8DC, (int)ShinyJewelColors);
 		memcpy((char*)0x129844C, patchedColors, 0x3FD); //cwe mixed colors
+
+		// edits the large model list to contain the unused
+		// sadx large medals, and our "no medal" for customization menu
+		pLargeMedalObjectList[11] = (NJS_CNK_OBJECT*)0x012E365C;
+		pLargeMedalObjectList[12] = (NJS_CNK_OBJECT*)0x012E390C;
+		pLargeMedalObjectList[13] = (NJS_CNK_OBJECT*)0x012E43C4;
+		pLargeMedalObjectList[14] = (NJS_CNK_OBJECT*)0x012e4e1c;
+		pLargeMedalObjectList[15] = (NJS_CNK_OBJECT*)0x012e586c;
 
 		RegisterDataFunc(ALAPI_Register);
 		PathToModFolder = path;

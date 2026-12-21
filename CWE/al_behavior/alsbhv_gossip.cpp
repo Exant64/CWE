@@ -122,7 +122,7 @@ private:
 		}
 
 		if (pParam->body.MedalNum) {
-			addEntry(SPEECH_BUBBLE_MEDAL, pParam->body.MedalNum - 1);
+			addEntry(SPEECH_BUBBLE_MEDAL, pParam->body.MedalNum);
 		}
 
 		for (size_t i = 0; i < NB_AL_STOY; i++) {

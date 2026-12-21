@@ -1,5 +1,6 @@
 #include "stdafx.h"
 
+#include "al_draw.h"
 #include "ninja_functions.h"
 #include "al_world.h"
 #include "Chao.h"
@@ -80,7 +81,6 @@ static const NJS_POINT3 ChaoColorEditPosition = { 400, 300 + 50, -12 };
 static const NJS_POINT3 ChaoMedalsPosition = { 110, 300 + 50, -12 };
 
 //models
-DataArray(NJS_CNK_OBJECT*, BigMedals, 0x012E58F8, 16);
 extern NJS_CNK_OBJECT object_ala_full_mannequin;
 extern NJS_CNK_OBJECT object_alo_mannequin;
 
@@ -569,7 +569,13 @@ public:
 			RotateY(m_rotY);
 
 		njSetTexture((NJS_TEXLIST*)0x1366AD4);
-		chCnkDrawObject(BigMedals[m_index]);
+		if (!m_index) {
+			chCnkDrawObject(&NoMedal_Main);
+		}
+		else {
+			chCnkDrawObject(pLargeMedalObjectList[m_index]);
+		}
+		
 		njPopMatrixEx();
 	}
 	MedalCustomizeBox(int index, float posX, float posY) : BaseCustomizeBox("medalbox", posX, posY, 0) {
@@ -1614,14 +1620,6 @@ static void AL_OdekakeCustomization(ODE_MENU_MASTER_WORK* pMaster) {
 	{
 	case 0:
 		UpdateHatAccVector();
-
-		//setup sadx medal models
-		BigMedals[0] = &NoMedal_Main;
-		BigMedals[11] = (NJS_CNK_OBJECT*)0x012E365C;
-		BigMedals[12] = (NJS_CNK_OBJECT*)0x012E390C;
-		BigMedals[13] = (NJS_CNK_OBJECT*)0x012E43C4;
-		BigMedals[14] = (NJS_CNK_OBJECT*)0x012e4e1c;
-		BigMedals[15] = (NJS_CNK_OBJECT*)0x012e586c;
 
 		if (customizationController) {
 			while (1) ___OutputDebugString("customizationController not 0, what happened?");

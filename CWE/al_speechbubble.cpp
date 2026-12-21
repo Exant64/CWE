@@ -50,25 +50,13 @@ enum {
 	SPEECH_BUBBLE_USE_TEXPAIR = BIT_4
 };
 
-struct speech_bubble_entry {
-	NJS_CNK_OBJECT* pObj;
-	NJS_TEXLIST* pTexlist;
-	Sint8 category;
-	Uint32 type;
-
-	Uint32 flags;
-	NJS_POINT3 translate;
-	Angle3 rotation;
-	NJS_POINT3 scale;
-};
-
 // bit hacked on, but if some entries require a different texlist i use this pair thing
 struct speech_bubble_entry_objtex_pair {
 	NJS_CNK_OBJECT* pObj;
 	NJS_TEXLIST* pTex;
 };
 
-struct speech_bubble_entry_new {
+struct speech_bubble_entry {
 	Uint32 category;
 
 	// if these are not specified, use ObjectRegistry (fruits, hats, accessories, etc)
@@ -108,27 +96,18 @@ static speech_bubble_entry_objtex_pair MusicObjListCWE[] = {
 	{&object_alo_accordion, &AL_TOY_TEXLIST}
 };
 
-static speech_bubble_entry_new entries_new[NB_SPEECH_ENTRY] = {
-	{-1,  NULL, NULL, NULL, 0, 0, 1},
-	{ALW_CATEGORY_FRUIT, NULL, NULL, NULL, 0, 0, 1},
-	{ALW_CATEGORY_ACCESSORY, NULL, NULL, NULL, 0, 0, 1},
-	{ALW_CATEGORY_MASK, NULL, NULL, NULL, 0, 0, 1},
-	{ALW_CATEGORY_SPECIAL, NULL, NULL, NULL, 0, 0, 1},
-	{-1, (NJS_CNK_OBJECT**)0x012E58FC, (NJS_TEXLIST*)0x1366AD4, NULL, 0, -75, 1.5f}, // MEDAL (big medals, offset by 1, ids start at 0)
-	{-1, (NJS_CNK_OBJECT**)0x0136184C, &AL_TOY_TEXLIST, NULL, 0, 0, 0.85f}, // LTOY (race LToyRewards list)
-	//{-1, (NJS_CNK_OBJECT**)0x0136184C, &AL_TOY_TEXLIST, 0, 0, 0.85f}, // LTOY_CWE
-	{-1, (NJS_CNK_OBJECT**)0x1361888, &AL_TOY_TEXLIST, NULL, SPEECH_BUBBLE_SKIP_PER_INDEX, 0, 0.85f}, // STOY
-	{-1, MusicObjList, &AL_TOY_TEXLIST, NULL, 0, -100, 3}, // Music
-	{-1, NULL, NULL, MusicObjListCWE, 0, -100, 3}, // MusicCWE
-	{-1, (NJS_CNK_OBJECT**)GetDataDllProcAddr("MayuObjectList"), &AL_BODY, NULL, 0, 75, 1} // Cocoon
-};
-
-static speech_bubble_entry entries[NB_SPEECH_ENTRY] = {
-	{NULL, NULL, ALW_CATEGORY_FRUIT, ChaoFruit_SquareFruit, 0},
-	{NULL, NULL, ALW_CATEGORY_FRUIT, ChaoFruit_RoundFruit, 0},
-	{NULL, NULL, ALW_CATEGORY_FRUIT, ChaoFruit_TriangleFruit, 0},
-
-	{(NJS_CNK_OBJECT*)0x0130111C, (NJS_TEXLIST*)0x01366AFC, ALW_CATEGORY_FRUIT, ChaoFruit_TriangleFruit, SPEECH_BUBBLE_TRANSLATE, {0, -2.547241f, -0.154359f}},
+static speech_bubble_entry SpeechEntries[NB_SPEECH_ENTRY] = {
+	[SPEECH_BUBBLE_CHAO] = {-1,  NULL, NULL, NULL, 0, 0, 1},
+	[SPEECH_BUBBLE_FRUIT] = {ALW_CATEGORY_FRUIT, NULL, NULL, NULL, 0, 0, 1},
+	[SPEECH_BUBBLE_ACCESSORY] = {ALW_CATEGORY_ACCESSORY, NULL, NULL, NULL, 0, 0, 1},
+	[SPEECH_BUBBLE_MASK] = {ALW_CATEGORY_MASK, NULL, NULL, NULL, 0, 0, 1},
+	[SPEECH_BUBBLE_SPECIAL] = {ALW_CATEGORY_SPECIAL, NULL, NULL, NULL, 0, 0, 1},
+	[SPEECH_BUBBLE_MEDAL] = {-1, pLargeMedalObjectList, (NJS_TEXLIST*)0x1366AD4, NULL, 0, -75, 1.5f},
+	[SPEECH_BUBBLE_LTOY] = {-1, (NJS_CNK_OBJECT**)0x0136184C, &AL_TOY_TEXLIST, NULL, 0, 0, 0.85f},
+	[SPEECH_BUBBLE_STOY] = {-1, (NJS_CNK_OBJECT**)0x1361888, &AL_TOY_TEXLIST, NULL, SPEECH_BUBBLE_SKIP_PER_INDEX, 0, 0.85f},
+	[SPEECH_BUBBLE_MUSIC] = {-1, MusicObjList, &AL_TOY_TEXLIST, NULL, 0, -100, 3},
+	[SPEECH_BUBBLE_MUSIC_CWE] = {-1, NULL, NULL, MusicObjListCWE, 0, -100, 3},
+	[SPEECH_BUBBLE_COCOON] = {-1, (NJS_CNK_OBJECT**)GetDataDllProcAddr("MayuObjectList"), &AL_BODY, NULL, 0, 75, 1}
 };
 
 #pragma region Mock Chao
@@ -204,22 +183,6 @@ static task* AL_SpeechBubble_CreateMockChao(CHAO_SAVE_INFO* chaoData) {
 }
 #pragma endregion
 
-// utility function to find the first model inside a hierarchy
-// use it to (very) roughly estimate the distance needed from the camera to render an item
-static NJS_CNK_MODEL* FindFirstModel(NJS_CNK_OBJECT* obj) {
-	while (obj) {
-		if (obj->model) return obj->model;
-
-		if (obj->child) {
-			const auto mdl = FindFirstModel(obj->child);
-			if (mdl) return mdl;
-		}
-
-		obj = obj->sibling;
-	}
-	return NULL;
-}
-
 static void AL_SpeechBubble_CalculateChaoBounds(task* pChao, NJS_POINT3& center, float& radius) {
 	radius = CalcMaxRadiusMesh(
 		(NJS_CNK_OBJECT*)GET_CHAOWK(pChao)->Shape.CurrObjectList[AL_PART_HEAD], 
@@ -249,12 +212,11 @@ static void AL_SpeechBubble_RenderChao(task* tp) {
 	njPopMatrixEx();
 }
 
-static void AL_SpeechBubble_RenderItem(speech_bubble_entry_new& entry, Uint32 entryID) {
+static void AL_SpeechBubble_RenderItem(speech_bubble_entry& entry, Uint32 entryID) {
 	if (entry.flags & SPEECH_BUBBLE_SKIP_PER_INDEX) entryID *= 2;
 
 	const auto& obj = entry.pObjList ? entry.pObjList[entryID] : ObjectRegistry::Get(entry.category)->GetObj(entryID);
 	const auto& texlist = entry.pTexlist ? entry.pTexlist : ObjectRegistry::Get(entry.category)->GetTex(entryID);
-	const auto& mdl = FindFirstModel(obj);
 
 	NJS_POINT3 center;
 	const float rad = CalcMaxRadius(obj, center);
@@ -265,13 +227,6 @@ static void AL_SpeechBubble_RenderItem(speech_bubble_entry_new& entry, Uint32 en
 	LoadNewShaders();
 	OrthoDrawBegin();
 	OrthoScreenTranslate(320 - center.x, 240 - center.y, 8.f / rad);
-	
-	static int ang = 0;
-	ang += 0x100;
-	//njRotateY(NULL, ang);
-	
-	//njScale(NULL, 1 / rad, 1 / rad, 1 / rad);
-//	njScale(NULL, entry.scl, entry.scl, entry.scl);
 
 	njSetTexture(texlist);
 	chCnkDrawObject(obj);
@@ -334,7 +289,7 @@ static void AL_SpeechBubbleDisplayRenderTarget(task *tp) {
 		AL_SpeechBubble_RenderChao(tp);
 	}
 	else {
-		AL_SpeechBubble_RenderItem(entries_new[work->entryType], work->entryID);
+		AL_SpeechBubble_RenderItem(SpeechEntries[work->entryType], work->entryID);
 	}
 	StopRenderTarget();
 
