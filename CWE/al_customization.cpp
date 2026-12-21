@@ -568,7 +568,7 @@ public:
 		if (IsSelected())
 			RotateY(m_rotY);
 
-		njSetTexture((NJS_TEXLIST*)0x1366AD4);
+		njSetTexture(&texlist_al_jewel);
 		if (!m_index) {
 			chCnkDrawObject(&NoMedal_Main);
 		}

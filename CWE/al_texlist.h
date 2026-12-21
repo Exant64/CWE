@@ -8,7 +8,7 @@ DataPointer(NJS_TEXLIST, AL_MOUTH_TEXLIST, 0x01366ADC);
 DataPointer(NJS_TEXLIST, AL_OBJECT_TEXLIST, 0x01366AF4);
 DataPointer(NJS_TEXLIST, al_mini_parts_tex_texlist, 0x01366AE4);
 DataPointer(NJS_TEXLIST, al_minimal_texlist, 0x01366AEC);
-DataPointer(NJS_TEXLIST, stru_1366AD4, 0x01366AD4);
+DataPointer(NJS_TEXLIST, texlist_al_jewel, 0x01366AD4);
 DataPointer(NJS_TEXLIST, AL_TOY_TEXLIST, 0x01366AFC);
 
 #define EXTERNLENS(name) extern NJS_TEXLIST name## _TEXLIST ;

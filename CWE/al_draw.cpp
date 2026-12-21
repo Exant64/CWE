@@ -586,8 +586,7 @@ void DrawOtherChao(task* tp, AL_OBJECT* pObject, NJS_CNK_OBJECT* pOriginalObj)
 		else if (Chao_NodeIndex == 35 && GET_CHAOPARAM(tp)->body.MedalNum)
 		{
 			njPushMatrixEx();
-			//njScale(2, 2, 2);
-			njSetTexture((NJS_TEXLIST*)0x1366AD4);
+			njSetTexture(&texlist_al_jewel);
 			njCnkDrawObject(dword_12E58B8[GET_CHAOPARAM(tp)->body.MedalNum]);
 			njPopMatrixEx();
 		}
@@ -993,7 +992,7 @@ void DrawChao(task* tp, AL_OBJECT* pObject)
 	}
 	else if (Chao_NodeIndex == 35 && GET_CHAOPARAM(tp)->body.MedalNum)
 	{
-		njSetTexture(&stru_1366AD4);
+		njSetTexture(&texlist_al_jewel);
 		njCnkDrawObject(dword_12E58B8[GET_CHAOPARAM(tp)->body.MedalNum]);
 		goto LABEL_98;
 	}
