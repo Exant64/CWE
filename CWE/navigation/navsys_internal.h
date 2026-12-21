@@ -46,6 +46,7 @@ private:
     dtNavMeshQuery* m_navQuery;
 
     NavSysPathResult CalcStraightPath(const PathEntry& entry);
+    uint32_t CalculateHashForArea();
 public:
     enum class WAIT_FOR_GENERATE_RESULT {
         WAIT,

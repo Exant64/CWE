@@ -13,6 +13,7 @@
 #include <al_msg_font.h>
 #include <ChaoMain.h>
 #include "memory.h"
+#include "xxhash32.h"
 
 #include <chrono>
 #include <assert.h>
@@ -147,16 +148,50 @@ bool NavSys::IsQueryReady() {
     return m_isQueryReady;
 }
 
-void NavSys::Generate() {
-    const uint32_t land_hash = GenerateHashForLandTable(pObjLandTable);
+uint32_t NavSys::CalculateHashForArea() {
+    typedef struct _OBJ_EDITENTRY {
+        Uint16 usID;
+        Sint16 rotx;
+        Sint16 roty;
+        Sint16 rotz;
+        float xpos;
+        float ypos;
+        float zpos;
+        float xscl;
+        float yscl;
+        float zscl;
+    } OBJ_EDITENTRY;
 
-    m_loadingNavMeshResult = gNavSysGenerator.TryGenerate(land_hash);
+    typedef struct _OBJ_EDITTABLE {
+        Uint32 ulCount;
+        Uint32 padding[7];
+        OBJ_EDITENTRY objEditEntry[];
+    } OBJ_EDITTABLE;
+
+    DataPointer(OBJ_EDITTABLE*, pObjEditTable, 0x01DDE26C);
+
+    // thanks shad for the above definitions
+    
+    const uint32_t land_hash = GenerateHashForLandTable(pObjLandTable);
+    
+    XXHash32 xhash(0);
+    xhash.add(&land_hash, sizeof(land_hash));
+    if (pObjEditTable->ulCount) {
+        xhash.add(pObjEditTable->objEditEntry, sizeof(OBJ_EDITENTRY) * pObjEditTable->ulCount);
+    }
+
+    return xhash.hash();
+}
+
+void NavSys::Generate() {
+    const uint32_t hash = CalculateHashForArea();
+    m_loadingNavMeshResult = gNavSysGenerator.TryGenerate(hash);
 }
 
 bool NavSys::CheckAndLoadCache() {
-    const uint32_t land_hash = GenerateHashForLandTable(pObjLandTable);
+    const uint32_t hash = CalculateHashForArea();
 
-    auto result = gNavSysGenerator.TryLoad(land_hash);
+    auto result = gNavSysGenerator.TryLoad(hash);
     if(result) {
         m_navMesh = result;
 
