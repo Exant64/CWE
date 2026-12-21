@@ -19,11 +19,6 @@
 #pragma warning( disable: 4838 )
 #endif
 
-#include "data/al_model/ali_medal_ame.nja"
-#include "data/al_model/ali_medal_eme.nja"
-#include "data/al_model/ali_medal_pal.nja"
-#include "data/al_model/ali_medal_rub.nja"
-#include "data/al_model/ali_model_saf.nja"
 #include "data/al_model/ali_medal_none.nja"
 
 #if defined(__clang__)
