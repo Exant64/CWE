@@ -385,8 +385,6 @@ extern "C"
 		ImGui_Init();
 #endif
 
-		InitRenderTarget();
-
 		const std::string iniPath = std::string(path) + "\\config.ini";
 		IniFile* config = new IniFile(iniPath);
 

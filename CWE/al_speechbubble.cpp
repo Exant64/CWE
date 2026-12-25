@@ -3,7 +3,6 @@
 #include <ninja_functions.h>
 #include <al_texlist.h>
 #include <d3d9.h>
-#include "BrightFix/structs.h"
 #include "BrightFix/brightfixapi.h"
 #include <usercall.h>
 #include <d3d9.h>
@@ -24,8 +23,9 @@ enum {
 };
 
 struct speechwk {
-	Uint32 Flags;
 	Uint8 Mode;
+	Uint8 Flags;
+	Uint8 IsRendered;
 
 	task* pChao;
 	NJS_CNK_OBJECT* pCnkObj;
@@ -37,6 +37,8 @@ struct speechwk {
 	int SpawnTimer;
 	int AliveTimer;
 	eSpeechPos Position;
+
+	RENDER_TARGET_WORK RenderTarget;
 };
 
 #define GET_SPEECHWK(tp) ((speechwk*)(tp->awp))
@@ -230,20 +232,6 @@ static void AL_SpeechBubble_RenderItem(task* tp) {
 	chCnkDrawObject(work->pCnkObj);
 }
 
-// the 2D rendering function I use for the speechbox sets the rendering texture inside of it
-// so this is a hacky way to set the necessary parameter to a dummy struct
-// the TextureData is a MagicSDK texture, the only thing read by the rendering function is the directx texture pointer
-static void SetTextureRenderTargetHack() {
-	static NJS2_TEXSURFACE texsurface = { 0 };
-	static TextureData texData = { 0 };
-
-	texData.D3DTexture = GetRenderTarget();
-	texsurface.Type = 0x0;
-	texsurface.pSurface = (Uint32*)&texData;
-
-	_nj_curr_ctx_->texsurface = &texsurface;
-}
-
 static NJS_POINT3 AL_SpeechBubble_GetPosition(task* pChao, eSpeechPos position) {
 	NJS_POINT3 viewPosition;
 
@@ -266,6 +254,7 @@ static NJS_POINT3 AL_SpeechBubble_GetPosition(task* pChao, eSpeechPos position) 
 	return viewPosition;
 }
 
+
 static void AL_SpeechBubbleDisplayRenderTarget(task *tp) {
 	auto work = GET_SPEECHWK(tp);
 
@@ -278,10 +267,9 @@ static void AL_SpeechBubbleDisplayRenderTarget(task *tp) {
 	SetShaderType(1);
 	SetMaterial(1, 1, 1, 1);
 
-	StartRenderTarget();
+	work->RenderTarget.Begin();
 	
 	njPushUnitMatrix();
-
 	DoLighting(10);
 	LoadNewShaders();
 	OrthoDrawBegin();
@@ -296,7 +284,8 @@ static void AL_SpeechBubbleDisplayRenderTarget(task *tp) {
 	OrthoDrawEnd();
 	CancelNewShaders();
 	njPopMatrixEx();
-	StopRenderTarget();
+
+	work->RenderTarget.End();
 
 	SetMaterial(0, 0, 0, 0);
 	LightsGC[10] = backupLight;
@@ -314,7 +303,10 @@ static void AL_SpeechBubbleDisplayer(task* tp) {
 	const float scl = work->Scale;
 	NJS_POINT3 position = AL_SpeechBubble_GetPosition(tp->ptp, work->Position);
 
-	AL_SpeechBubbleDisplayRenderTarget(tp);
+	if (!work->IsRendered) {
+		AL_SpeechBubbleDisplayRenderTarget(tp);
+		work->IsRendered = true;
+	}
 
 	SetShaderType(0);
 
@@ -334,12 +326,11 @@ static void AL_SpeechBubbleDisplayer(task* tp) {
 	njDrawTexture3DExSetData(SpeechBubbleTex, 4);
 	njPopMatrixEx();
 
-	SetTextureRenderTargetHack();
-
 	njPushMatrixEx();
 	// preserve aspect ratio of rendertarget + extra downscaling
 	const float sizeMul = 1.25f;
 	njScale(NULL, sizeMul, sizeMul * DisplayResolutionY / DisplayResolutionX, 1);
+	work->RenderTarget.SetTexSurface();
 	njDrawTexture3DExSetData(SpeechBubbleTex, 4);
 	njPopMatrixEx();
 
@@ -372,6 +363,8 @@ static void AL_SpeechBubbleDestructor(task* tp) {
 	if (chao) {
 		DestroyTask(chao);
 	}
+
+	GET_SPEECHWK(tp)->RenderTarget.Free();
 }
 
 void AL_SpeechBubbleSetFlags(task* tp, Uint32 flags) {
@@ -380,14 +373,15 @@ void AL_SpeechBubbleSetFlags(task* tp, Uint32 flags) {
 }
 
 task* AL_SpeechBubbleCreate(task* pChao, Uint32 type, Uint32 kind, void* pSaveInfo, eSpeechPos position, Uint32 spawnTimer, Uint32 aliveTimer) {
-	task* obj = CreateChildTask(0, AL_SpeechBubbleExecutor, pChao);
+	task* tp = CreateChildTask(0, AL_SpeechBubbleExecutor, pChao);
 
-	obj->disp_dely = AL_SpeechBubbleDisplayer;
-	obj->dest = AL_SpeechBubbleDestructor;
+	tp->disp_dely = AL_SpeechBubbleDisplayer;
+	tp->dest = AL_SpeechBubbleDestructor;
 
 	speechwk* work = ALLOC(speechwk);
-	obj->awp = (anywk*)work;
+	tp->awp = (anywk*)work;
 
+	work->IsRendered = 0;
 	work->Flags = 0;
 	work->Mode = SPEECH_MD_SPAWN;
 	work->pChao = NULL;
@@ -395,6 +389,8 @@ task* AL_SpeechBubbleCreate(task* pChao, Uint32 type, Uint32 kind, void* pSaveIn
 	work->Position = position;
 	work->SpawnTimer = spawnTimer;
 	work->AliveTimer = aliveTimer;
+
+	work->RenderTarget.Init();
 
 	if (type == SPEECH_BUBBLE_CHAO && pSaveInfo) {
 		work->pChao = AL_SpeechBubble_CreateMockChao((CHAO_SAVE_INFO*)pSaveInfo);
@@ -407,9 +403,9 @@ task* AL_SpeechBubbleCreate(task* pChao, Uint32 type, Uint32 kind, void* pSaveIn
 		work->Radius = CalcMaxRadius(work->pCnkObj, work->Center);
 	}
 
-	CreateTween(obj, EASE_IN, INTERP_EXPO, &work->Scale, 1.35f, spawnTimer, [](task* pParent) {
+	CreateTween(tp, EASE_IN, INTERP_EXPO, &work->Scale, 1.35f, spawnTimer, [](task* pParent) {
 		GET_SPEECHWK(pParent)->Mode = SPEECH_MD_TIMER;
 	});
 
-	return obj;
+	return tp;
 }

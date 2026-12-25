@@ -1,22 +1,17 @@
-#include "stdafx.h"
+#include "BrightFix/structs.h"
 #include <al_save.h>
 #include <alg_kinder_bl.h>
 #include <d3dx9.h>
 #include <ninja_functions.h>
 #include <ChaoMain.h>
-
-static IDirect3DTexture9* RenderTarget;
-static IDirect3DSurface9* FStaticStencil;
+#include <rendertarget.h>
+#include <windows.h>
+#include <format>
 
 static IDirect3DSurface9* BackupTarget, *BackupDepthStencil;
-
 static DWORD BackupColorWriteEnable;
 
-IDirect3DTexture9* GetRenderTarget() {
-    return RenderTarget;
-}
-
-void StartRenderTarget() {
+void RENDER_TARGET_WORK::Begin() {
     cwe_device->GetRenderState(D3DRS_COLORWRITEENABLE, &BackupColorWriteEnable);
     cwe_device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE | D3DCOLORWRITEENABLE_ALPHA);
 
@@ -26,19 +21,37 @@ void StartRenderTarget() {
     IDirect3DSurface9* surf;
     RenderTarget->GetSurfaceLevel(0, &surf);
     cwe_device->SetRenderTarget(0, surf);
-    cwe_device->SetDepthStencilSurface(FStaticStencil);
+    cwe_device->SetDepthStencilSurface(DepthStencil);
     cwe_device->Clear(0L, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL,
         0x00000000, 1.0f, 0L);
 }
 
-void StopRenderTarget() {
+void RENDER_TARGET_WORK::End() {
     cwe_device->SetRenderState(D3DRS_COLORWRITEENABLE, BackupColorWriteEnable);
 
     cwe_device->SetRenderTarget(0, BackupTarget);
     cwe_device->SetDepthStencilSurface(BackupDepthStencil);
 }
 
-void InitRenderTarget() {
+static void RenderTargetError(const std::wstring& func, HRESULT res) {
+    const std::wstring errorMsg = std::format(
+        L"The render target texture for speech bubble failed to be created ({}, {:X}). " \
+        L"The program will exit now",
+        func,
+        res
+    );
+
+    MessageBoxW(
+        NULL, 
+        errorMsg.c_str(), 
+        L"Chao World Extended: Fatal Error", 
+        MB_ICONERROR
+    );
+
+    exit(1);
+}
+
+void RENDER_TARGET_WORK::Init() {
     UINT hres = UINT(512.f * DisplayResolutionX / DisplayResolutionY);
     HRESULT res = cwe_device->CreateTexture(hres, 512,
         1, D3DUSAGE_RENDERTARGET,
@@ -47,16 +60,43 @@ void InitRenderTarget() {
         &RenderTarget,
         NULL
     );
-    assert( res >= 0 );
 
-    cwe_device->CreateDepthStencilSurface(
+    if (FAILED(res)) {
+        RenderTargetError(L"CreateTexture", res);
+    }
+
+    res = cwe_device->CreateDepthStencilSurface(
         hres,
         512,
         D3DFMT_D24S8,
         D3DMULTISAMPLE_NONE,
         0,
         TRUE,
-        &FStaticStencil,
+        &DepthStencil,
         NULL
     );
+
+    if (FAILED(res)) {
+        RenderTargetError(L"CreateDepthStencilSurface", res);
+    }
+}
+
+void RENDER_TARGET_WORK::Free() {
+    RenderTarget->Release();
+    DepthStencil->Release();
+}
+
+void RENDER_TARGET_WORK::SetTexSurface() {
+    // the 2D rendering function I use for the speechbox sets the rendering texture inside of it
+    // so this is a hacky way to set the necessary parameter to a dummy struct
+    // the TextureData is a MagicSDK texture, the only thing read by the rendering function is the directx texture pointer
+
+    static NJS2_TEXSURFACE texsurface = { 0 };
+	static TextureData texData = { 0 };
+
+	texData.D3DTexture = RenderTarget;
+	texsurface.Type = 0x0;
+	texsurface.pSurface = (Uint32*)&texData;
+
+	_nj_curr_ctx_->texsurface = &texsurface;
 }
